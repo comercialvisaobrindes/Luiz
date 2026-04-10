@@ -24,17 +24,39 @@ Plataforma completa de CRM e atendimento baseada no Whaticket, com suporte a Wha
 - **Maria Santos**: maria@visaocrm.com.br / 123456
 - **Carlos Lima**: carlos@visaocrm.com.br / 123456
 
+## Navegação (Sidebar)
+
+- **Início** `/` — Dashboard com stat cards, canais, pipeline, agenda e negócios
+- **Relatórios** `/relatorios` — Filtros por data, abas Atendimento/Vendas CRM, clientes sem interação, gráficos
+- **Conversas** `/conversas` — Chat 3 painéis (lista + mensagens), busca, tabs Todos/Não lidas/Grupos
+- **CRM** `/crm` — Kanban pipeline (Lead Novo, Qualificado, Proposta, Negociação, Fechado)
+- **Contatos** `/contatos` — Tabela com Nome/Número/Email/Origem/Criado em, importar/exportar
+- **Database** `/database` — Biblioteca de mídia: Mensagens, Fotos, Vídeos, Documentos, Gabaritos
+- **Agenda** `/agenda` — Tabs Todos/Pendentes/Concluídos/Cancelados, lista de compromissos
+- **Canais** `/canais` — Canais WhatsApp com abas Configuração/Visão Geral/Filas
+- **Webhooks** `/webhooks` — Lista com Endpoints/Logs, copy/test/delete por item
+- **Configurações** `/configuracoes` — Geral, Notificações, Segurança, Aparência, Equipe
+
+## Design System
+
+- **Fundo**: `#0d0f10` (main), `#1a1c1e` (cards), `#111214` (sidebar/header)
+- **Acento**: `#22c55e` (verde) — botões, itens ativos, badges
+- **Texto**: branco para títulos, `zinc-400/500` para secundário
+- **Sidebar**: 190px colapsável, com logo, tema Clássico/Dark, Configurações/Logout/Recolher no rodapé
+- **Fonte**: sem serifas, cards com `border border-white/5`, `rounded-xl`
+
 ## Funcionalidades
 
-- Painel de atendimento com chat em tempo real (tickets)
-- Gerenciamento de contatos
-- Filas de atendimento
-- Conexões WhatsApp (múltiplas)
-- Respostas rápidas (atalhos)
-- Chatbot com passos configuráveis
+- Painel de atendimento com chat em tempo real (tickets/conversas)
+- Gerenciamento de contatos com tabela e ações inline
+- Pipeline CRM tipo kanban
+- Biblioteca de mídia (mensagens, fotos, vídeos, documentos, gabaritos)
+- Agenda de compromissos
+- Canais WhatsApp (múltiplos)
+- Webhooks para integrações externas (Zapier, N8N, API interna)
 - Gestão de usuários e perfis (admin/supervisor/user)
-- Tags para contatos e tickets
-- Dashboard com estatísticas e performance de agentes
+- Dashboard com estatísticas, pipeline e agendamentos
+- Relatórios com filtros de data e gráficos
 - Configurações do sistema
 
 ## Serviços

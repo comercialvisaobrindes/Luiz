@@ -6,16 +6,17 @@ import { cn } from "@/lib/utils";
 export default function Relatorios() {
   const [tab, setTab] = useState<"atendimento" | "vendas">("atendimento");
   const { data: stats } = useGetDashboardStats();
-  const { data: ticketsData } = useListTickets({ params: { limit: 100 } });
-  const { data: contactsData } = useListContacts({ params: { limit: 100 } });
+  const { data: ticketsData } = useListTickets({ pageNumber: "1", pageSize: "100" });
+  const { data: contactsData } = useListContacts({ pageNumber: "1" });
 
-  const openTickets = stats?.openTickets ?? 0;
-  const totalContacts = (contactsData?.data || []).length;
+  const openTickets = (stats as any)?.openTickets ?? 0;
+  const tickets = (ticketsData as any)?.data || ticketsData || [];
+  const contacts = (contactsData as any)?.data || contactsData || [];
+  const totalContacts = Array.isArray(contacts) ? contacts.length : 0;
+  const ticketList = Array.isArray(tickets) ? tickets : [];
   const today = new Date().toLocaleDateString("pt-BR");
-  const startDate = "01/01/2026";
 
-  const tickets = ticketsData?.data || [];
-  const staleContacts = tickets.filter((t) => t.status === "pending").slice(0, 5);
+  const staleTickets = ticketList.filter((t: any) => t.status === "pending").slice(0, 5);
 
   return (
     <div className="flex flex-col h-full overflow-auto bg-[#0d0f10]">
@@ -26,7 +27,7 @@ export default function Relatorios() {
           </div>
           <div>
             <h1 className="font-bold text-white text-base">Relatórios</h1>
-            <p className="text-xs text-zinc-500">{startDate} - {today}</p>
+            <p className="text-xs text-zinc-500">01/01/2026 - {today}</p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -50,10 +51,10 @@ export default function Relatorios() {
           <button className="text-xs text-[#22c55e] hover:text-[#16a34a]">Restaurar filtros</button>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setTab("atendimento")} className={cn("text-xs px-4 py-2 rounded-lg font-medium transition-colors", tab === "atendimento" ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white")}>
+          <button onClick={() => setTab("atendimento")} className={cn("text-xs px-4 py-2 rounded-lg font-medium transition-colors", tab === "atendimento" ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white bg-[#1a1c1e] border border-white/5")}>
             Atendimento
           </button>
-          <button onClick={() => setTab("vendas")} className={cn("text-xs px-4 py-2 rounded-lg font-medium transition-colors", tab === "vendas" ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white")}>
+          <button onClick={() => setTab("vendas")} className={cn("text-xs px-4 py-2 rounded-lg font-medium transition-colors", tab === "vendas" ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white bg-[#1a1c1e] border border-white/5")}>
             Vendas / CRM
           </button>
         </div>
@@ -81,15 +82,15 @@ export default function Relatorios() {
           <div className="flex items-center gap-2 mb-4">
             <AlertTriangle className="h-4 w-4 text-yellow-500" />
             <h3 className="font-semibold text-white text-sm">Clientes sem interação</h3>
-            <span className="ml-auto text-xs text-zinc-500">{staleContacts.length} conversas</span>
+            <span className="ml-auto text-xs text-zinc-500">{staleTickets.length} conversas</span>
           </div>
-          {staleContacts.length === 0 ? (
+          {staleTickets.length === 0 ? (
             <div className="text-center py-6 text-sm text-zinc-600">Nenhum cliente sem interação</div>
           ) : (
             <div className="space-y-2">
-              {staleContacts.map((t) => {
-                const name = t.contact?.name || t.contact?.phoneNumber || `#${t.id}`;
-                const phone = t.contact?.phoneNumber || "";
+              {staleTickets.map((t: any) => {
+                const name = t.contact?.name || t.contact?.number || `#${t.id}`;
+                const phone = t.contact?.number || "";
                 return (
                   <div key={t.id} className="flex items-center gap-3 py-2.5 border-b border-white/5 last:border-0">
                     <div className="h-8 w-8 rounded-full bg-zinc-800 flex items-center justify-center text-sm text-zinc-300 font-medium flex-shrink-0">
@@ -118,7 +119,10 @@ export default function Relatorios() {
           <div className="bg-[#1a1c1e] rounded-xl p-4 border border-white/5">
             <h3 className="font-semibold text-white text-sm mb-4">Contatos por origem</h3>
             <div className="flex items-center justify-center h-32">
-              <div className="w-20 h-20 rounded-full border-[6px] border-[#22c55e]" />
+              <div className="relative">
+                <div className="w-20 h-20 rounded-full border-[6px] border-[#22c55e]" />
+                <div className="absolute inset-0 flex items-center justify-center text-xs text-zinc-400">0%</div>
+              </div>
             </div>
           </div>
         </div>
