@@ -9,3 +9,4 @@ export * from "./quick-replies";
 export * from "./chatbots";
 export * from "./settings";
 export * from "./activity";
+export * from "./crm";

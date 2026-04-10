@@ -13,6 +13,7 @@ import messagesRouter from "./messages";
 import dashboardRouter from "./dashboard";
 import settingsRouter from "./settings";
 import eventsRouter from "./events";
+import crmRouter from "./crm";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use(ticketsRouter);
 router.use(messagesRouter);
 router.use(dashboardRouter);
 router.use(settingsRouter);
+router.use(crmRouter);
 
 export default router;

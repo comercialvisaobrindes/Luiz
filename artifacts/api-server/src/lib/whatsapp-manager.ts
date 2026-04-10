@@ -2,8 +2,8 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable } from "@workspace/db";
-import { eq, and, isNull, or } from "drizzle-orm";
+import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable, usersTable } from "@workspace/db";
+import { eq, and, isNull, or, asc } from "drizzle-orm";
 import { broadcast } from "./sse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -300,12 +300,34 @@ class WhatsappManager extends EventEmitter {
           let ticket = existingTicket;
 
           if (isNewTicket) {
+            // Round-robin: pick agent with fewest open/pending tickets among online users
+            let assignedUserId: number | null = null;
+            if (!isSentByMe) {
+              const onlineUsers = await db.select().from(usersTable)
+                .where(eq(usersTable.status, "online"))
+                .orderBy(asc(usersTable.id));
+              if (onlineUsers.length > 0) {
+                // Count open+pending tickets per online user
+                const counts = await Promise.all(onlineUsers.map(async (u) => {
+                  const tickets = await db.select({ id: ticketsTable.id }).from(ticketsTable)
+                    .where(and(
+                      eq(ticketsTable.userId, u.id),
+                      or(eq(ticketsTable.status, "open"), eq(ticketsTable.status, "pending"))
+                    ));
+                  return { userId: u.id, count: tickets.length };
+                }));
+                counts.sort((a, b) => a.count - b.count);
+                assignedUserId = counts[0].userId;
+              }
+            }
+
             [ticket] = await db.insert(ticketsTable).values({
               contactId: contact.id,
               whatsappId: connectionId,
               channel: "whatsapp",
               isGroup: isGroupMsg,
-              status: isSentByMe ? "open" : "pending",
+              status: isSentByMe ? "open" : (assignedUserId ? "open" : "pending"),
+              userId: assignedUserId || null,
               lastMessage: body,
               unreadMessages: isSentByMe ? 0 : 1,
             }).returning();

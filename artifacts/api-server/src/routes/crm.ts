@@ -1,0 +1,155 @@
+import { Router, IRouter } from "express";
+import { eq, asc, desc } from "drizzle-orm";
+import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, tagsTable } from "@workspace/db";
+import { authMiddleware } from "../middlewares/auth";
+
+const router: IRouter = Router();
+
+const DEFAULT_COLUMNS = [
+  { title: "Lead Novo", color: "#a855f7", position: 0 },
+  { title: "Qualificado", color: "#22c55e", position: 1 },
+  { title: "Proposta", color: "#3b82f6", position: 2 },
+  { title: "Negociação", color: "#f59e0b", position: 3 },
+  { title: "Fechado", color: "#22c55e", position: 4 },
+];
+
+async function ensureDefaultColumns() {
+  const existing = await db.select().from(crmColumnsTable);
+  if (existing.length === 0) {
+    await db.insert(crmColumnsTable).values(DEFAULT_COLUMNS);
+  }
+}
+
+async function getDealWithTags(dealId: number) {
+  const [deal] = await db.select().from(crmDealsTable).where(eq(crmDealsTable.id, dealId));
+  if (!deal) return null;
+  const tagRows = await db.select().from(crmDealTagsTable).where(eq(crmDealTagsTable.dealId, dealId));
+  return { ...deal, tagIds: tagRows.map(r => r.tagId), value: Number(deal.value) };
+}
+
+// GET /crm/columns – list all columns with their deals
+router.get("/crm/columns", authMiddleware, async (_req, res): Promise<void> => {
+  await ensureDefaultColumns();
+  const columns = await db.select().from(crmColumnsTable).orderBy(asc(crmColumnsTable.position));
+  const deals = await db.select().from(crmDealsTable).orderBy(asc(crmDealsTable.position));
+  const dealTags = await db.select().from(crmDealTagsTable);
+
+  const colsWithDeals = columns.map(col => ({
+    ...col,
+    deals: deals
+      .filter(d => d.columnId === col.id)
+      .map(d => ({
+        ...d,
+        value: Number(d.value),
+        tagIds: dealTags.filter(t => t.dealId === d.id).map(t => t.tagId),
+      })),
+  }));
+
+  res.json(colsWithDeals);
+});
+
+// POST /crm/columns
+router.post("/crm/columns", authMiddleware, async (req, res): Promise<void> => {
+  const { title, color } = req.body;
+  if (!title) { res.status(400).json({ error: "Título é obrigatório" }); return; }
+  const existing = await db.select().from(crmColumnsTable).orderBy(desc(crmColumnsTable.position)).limit(1);
+  const position = existing.length > 0 ? existing[0].position + 1 : 0;
+  const [col] = await db.insert(crmColumnsTable).values({ title, color: color || "#a855f7", position }).returning();
+  res.status(201).json({ ...col, deals: [] });
+});
+
+// PATCH /crm/columns/:id
+router.patch("/crm/columns/:id", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  const { title, color, position } = req.body;
+  const updates: Record<string, unknown> = {};
+  if (title !== undefined) updates.title = title;
+  if (color !== undefined) updates.color = color;
+  if (position !== undefined) updates.position = position;
+  const [col] = await db.update(crmColumnsTable).set(updates).where(eq(crmColumnsTable.id, id)).returning();
+  if (!col) { res.status(404).json({ error: "Coluna não encontrada" }); return; }
+  res.json(col);
+});
+
+// DELETE /crm/columns/:id
+router.delete("/crm/columns/:id", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  await db.delete(crmDealsTable).where(eq(crmDealsTable.columnId, id));
+  const [deleted] = await db.delete(crmColumnsTable).where(eq(crmColumnsTable.id, id)).returning();
+  if (!deleted) { res.status(404).json({ error: "Coluna não encontrada" }); return; }
+  res.sendStatus(204);
+});
+
+// POST /crm/deals
+router.post("/crm/deals", authMiddleware, async (req, res): Promise<void> => {
+  const { contactName, phone, email, value, origin, notes, columnId, tagIds = [], contactId } = req.body;
+  if (!contactName || !columnId) {
+    res.status(400).json({ error: "contactName e columnId são obrigatórios" });
+    return;
+  }
+  const existing = await db.select().from(crmDealsTable)
+    .where(eq(crmDealsTable.columnId, columnId))
+    .orderBy(desc(crmDealsTable.position))
+    .limit(1);
+  const position = existing.length > 0 ? existing[0].position + 1 : 0;
+
+  const [deal] = await db.insert(crmDealsTable).values({
+    contactName,
+    phone: phone || "",
+    email: email || "",
+    value: String(value || 0),
+    origin: origin || "Manual",
+    notes: notes || "",
+    columnId,
+    contactId: contactId || null,
+    position,
+  }).returning();
+
+  if (tagIds.length > 0) {
+    await db.insert(crmDealTagsTable).values(tagIds.map((tid: number) => ({ dealId: deal.id, tagId: tid })));
+  }
+
+  const result = await getDealWithTags(deal.id);
+  res.status(201).json(result);
+});
+
+// PATCH /crm/deals/:id
+router.patch("/crm/deals/:id", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  const { contactName, phone, email, value, origin, notes, columnId, position, tagIds } = req.body;
+  const updates: Record<string, unknown> = {};
+  if (contactName !== undefined) updates.contactName = contactName;
+  if (phone !== undefined) updates.phone = phone;
+  if (email !== undefined) updates.email = email;
+  if (value !== undefined) updates.value = String(value);
+  if (origin !== undefined) updates.origin = origin;
+  if (notes !== undefined) updates.notes = notes;
+  if (columnId !== undefined) updates.columnId = columnId;
+  if (position !== undefined) updates.position = position;
+
+  if (Object.keys(updates).length > 0) {
+    await db.update(crmDealsTable).set(updates).where(eq(crmDealsTable.id, id));
+  }
+
+  if (tagIds !== undefined) {
+    await db.delete(crmDealTagsTable).where(eq(crmDealTagsTable.dealId, id));
+    if (tagIds.length > 0) {
+      await db.insert(crmDealTagsTable).values(tagIds.map((tid: number) => ({ dealId: id, tagId: tid })));
+    }
+  }
+
+  const result = await getDealWithTags(id);
+  if (!result) { res.status(404).json({ error: "Negócio não encontrado" }); return; }
+  res.json(result);
+});
+
+// DELETE /crm/deals/:id
+router.delete("/crm/deals/:id", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  await db.delete(crmDealTagsTable).where(eq(crmDealTagsTable.dealId, id));
+  const [deleted] = await db.delete(crmDealsTable).where(eq(crmDealsTable.id, id)).returning();
+  if (!deleted) { res.status(404).json({ error: "Negócio não encontrado" }); return; }
+  res.sendStatus(204);
+});
+
+export default router;

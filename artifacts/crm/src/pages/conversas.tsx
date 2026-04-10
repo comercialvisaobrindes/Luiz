@@ -1,13 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import {
   useListTickets, useListMessages, useSendMessage, useListQuickReplies, useListUsers, useListQueues,
+  useListTags,
   getListMessagesQueryKey, getListTicketsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquare, Send, Paperclip, Phone, ArrowLeftRight, X, Plus,
   Smile, ChevronRight, Calendar, FileText, Zap, BellOff, Eye, MoreVertical,
-  CheckCheck, Clock, Users, Inbox, XCircle, UserCheck, Bot, UsersRound,
+  CheckCheck, Clock, Users, Inbox, XCircle, UserCheck, Bot, UsersRound, Tag, Check, ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -123,19 +124,34 @@ function TransferModal({ ticketId, onClose, onTransferred }: { ticketId: number;
 }
 
 /** InfoPanel */
-function InfoPanel({ ticket, onClose }: { ticket: any; onClose: () => void }) {
+function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: () => void; onTagsChanged?: () => void }) {
   const contact = ticket?.contact;
   const [tab, setTab] = useState<"contact" | "notes">("contact");
   const [notes, setNotes] = useState(() => {
     try { return localStorage.getItem(`ticket_notes_${ticket?.id}`) || ""; } catch { return ""; }
   });
   const [saved, setSaved] = useState(false);
+  const [tagIds, setTagIds] = useState<number[]>(ticket?.tagIds || []);
+  const [showTagPicker, setShowTagPicker] = useState(false);
+  const { data: tagsData } = useListTags();
+  const allTags = (tagsData as any) || [];
   const name = contact?.name || contact?.number || "";
 
   const saveNotes = () => {
     localStorage.setItem(`ticket_notes_${ticket?.id}`, notes);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  };
+
+  const toggleTag = async (tagId: number) => {
+    const next = tagIds.includes(tagId) ? tagIds.filter(t => t !== tagId) : [...tagIds, tagId];
+    setTagIds(next);
+    await fetch(`/api/tickets/${ticket.id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${localStorage.getItem("crm_token") || ""}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ tagIds: next }),
+    });
+    onTagsChanged?.();
   };
 
   return (
@@ -162,9 +178,36 @@ function InfoPanel({ ticket, onClose }: { ticket: any; onClose: () => void }) {
             <div><div className="text-xs text-zinc-500 mb-0.5">Agente</div><div className="text-sm text-white">{ticket?.user?.name || "Não atribuído"}</div></div>
             <div>
               <div className="text-xs text-zinc-500 mb-1.5">Tags</div>
-              <button className="text-xs px-2.5 py-1 border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:text-white hover:border-zinc-400 transition-colors flex items-center gap-1">
-                <Plus className="h-3 w-3" /> Adicionar tag
-              </button>
+              <div className="flex flex-wrap gap-1 mb-2">
+                {tagIds.map((id) => {
+                  const t = allTags.find((t: any) => t.id === id);
+                  if (!t) return null;
+                  return (
+                    <span key={id} className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: t.color + "22", color: t.color, border: `1px solid ${t.color}44` }}>
+                      {t.name}
+                      <button onClick={() => toggleTag(id)} className="hover:opacity-60"><X className="h-2.5 w-2.5" /></button>
+                    </span>
+                  );
+                })}
+              </div>
+              <div className="relative">
+                <button onClick={() => setShowTagPicker(v => !v)} className="flex items-center gap-1 text-xs px-2.5 py-1 border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:border-[#22c55e]/50 hover:text-[#22c55e] transition-colors">
+                  <Tag className="h-3 w-3" /> Adicionar tag
+                </button>
+                {showTagPicker && (
+                  <div className="absolute top-8 left-0 z-50 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl p-2 min-w-[160px]">
+                    {allTags.length === 0 ? (
+                      <div className="text-xs text-zinc-500 px-2 py-1">Nenhuma tag criada</div>
+                    ) : allTags.map((t: any) => (
+                      <button key={t.id} onClick={() => toggleTag(t.id)} className={cn("w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors hover:bg-white/5", tagIds.includes(t.id) && "bg-white/5")}>
+                        <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: t.color }} />
+                        <span className="text-zinc-200">{t.name}</span>
+                        {tagIds.includes(t.id) && <Check className="h-3 w-3 text-[#22c55e] ml-auto" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           <div className="px-4 py-3">
@@ -729,7 +772,7 @@ export default function Conversas() {
             )}
           </div>
 
-          {showInfo && <InfoPanel ticket={selectedTicket} onClose={() => setShowInfo(false)} />}
+          {showInfo && <InfoPanel ticket={selectedTicket} onClose={() => setShowInfo(false)} onTagsChanged={() => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() })} />}
         </>
       )}
     </div>

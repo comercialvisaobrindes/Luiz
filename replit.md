@@ -29,13 +29,13 @@ Plataforma completa de CRM e atendimento baseada no Whaticket, com suporte a Wha
 - **Início** `/` — Dashboard com stat cards, canais, pipeline, agenda e negócios
 - **Relatórios** `/relatorios` — Filtros por data, abas Atendimento/Vendas CRM, clientes sem interação, gráficos
 - **Conversas** `/conversas` — Chat 3 painéis (lista + mensagens), busca, tabs Todos/Não lidas/Grupos
-- **CRM** `/crm` — Kanban pipeline (Lead Novo, Qualificado, Proposta, Negociação, Fechado)
+- **CRM** `/crm` — Kanban pipeline persistente no banco (colunas + deals + tags), drag-and-drop entre colunas
 - **Contatos** `/contatos` — Tabela com Nome/Número/Email/Origem/Criado em, importar/exportar
 - **Database** `/database` — Biblioteca de mídia: Mensagens, Fotos, Vídeos, Documentos, Gabaritos
 - **Agenda** `/agenda` — Tabs Todos/Pendentes/Concluídos/Cancelados, lista de compromissos
 - **Canais** `/canais` — Canais WhatsApp com abas Configuração/Visão Geral/Filas
 - **Webhooks** `/webhooks` — Lista com Endpoints/Logs, copy/test/delete por item
-- **Configurações** `/configuracoes` — Geral, Notificações, Segurança, Aparência, Equipe
+- **Configurações** `/configuracoes` — Geral, WhatsApp, Usuários (CRUD completo), Setores/Filas (CRUD completo)
 
 ## Design System
 
