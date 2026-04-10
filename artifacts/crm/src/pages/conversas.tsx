@@ -96,7 +96,6 @@ export default function Conversas() {
 
   const { data: quickRepliesData } = useListQuickReplies();
   const allQuickReplies: any[] = (quickRepliesData as any) || [];
-  const acceptTicket = useAcceptTicket();
 
   // Filter quick replies when typing /
   const qrFilter = message.startsWith("/") ? message.slice(1).toLowerCase() : "";
