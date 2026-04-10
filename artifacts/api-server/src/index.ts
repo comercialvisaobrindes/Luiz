@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { db, usersTable } from "@workspace/db";
 import { hashPassword } from "./lib/auth";
 import { eq } from "drizzle-orm";
+import { waManager } from "./lib/whatsapp-manager";
 
 const rawPort = process.env["PORT"];
 
@@ -45,5 +46,9 @@ ensureAdminUser().then(() => {
       process.exit(1);
     }
     logger.info({ port }, "Server listening");
+    // Restore active WhatsApp sessions after a short delay to let DB settle
+    setTimeout(() => {
+      waManager.restoreAllSessions().catch((e) => logger.error({ err: e }, "Failed to restore WA sessions"));
+    }, 2000);
   });
 });

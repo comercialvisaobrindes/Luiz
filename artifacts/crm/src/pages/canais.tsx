@@ -147,13 +147,14 @@ export default function Canais() {
   const [showModal, setShowModal] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data, isLoading, refetch } = useListWhatsappConnections();
+  const { data, isLoading, refetch } = useListWhatsappConnections({ query: { refetchInterval: 3000 } });
   const connections = (data as any) || [];
   const deleteConn = useDeleteWhatsappConnection();
   const disconnectConn = useDisconnectWhatsapp();
 
   const connected = connections.filter((c: any) => c.status === "CONNECTED").length;
   const total = connections.length;
+  const hasQrPending = connections.some((c: any) => c.status === "qrcode");
 
   const handleDelete = async (id: number) => {
     if (!confirm("Remover esta conexão?")) return;
@@ -163,6 +164,15 @@ export default function Canais() {
 
   const handleDisconnect = async (id: number) => {
     await disconnectConn.mutateAsync({ id } as any);
+    queryClient.invalidateQueries({ queryKey: getListWhatsappConnectionsQueryKey() });
+  };
+
+  const handleReconnect = async (id: number) => {
+    const token = localStorage.getItem("crm_token");
+    await fetch(`/api/whatsapp/${id}/reconnect`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+    });
     queryClient.invalidateQueries({ queryKey: getListWhatsappConnectionsQueryKey() });
   };
 
@@ -213,13 +223,13 @@ export default function Canais() {
                           <div className="text-xs text-zinc-500">{conn.phoneNumber || "Sem número"}</div>
                         </div>
                       </div>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isConnected ? "bg-[#22c55e]/10 text-[#22c55e]" : "bg-zinc-800 text-zinc-400"}`}>
-                        {isConnected ? "Online" : conn.status}
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isConnected ? "bg-[#22c55e]/10 text-[#22c55e]" : conn.status === "qrcode" ? "bg-yellow-500/10 text-yellow-400" : "bg-zinc-800 text-zinc-400"}`}>
+                        {isConnected ? "Online" : conn.status === "qrcode" ? "Aguard. QR" : "Offline"}
                       </span>
                     </div>
                     {conn.battery && <div className="text-xs text-zinc-500 mb-3">Bateria: {conn.battery}%</div>}
                     <div className="flex gap-2">
-                      <button onClick={() => refetch()} className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs text-zinc-400 hover:text-[#22c55e] bg-white/5 rounded-lg transition-colors">
+                      <button onClick={() => handleReconnect(conn.id)} className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs text-zinc-400 hover:text-[#22c55e] bg-white/5 rounded-lg transition-colors">
                         <RefreshCw className="h-3.5 w-3.5" /> Reconectar
                       </button>
                       {isConnected && (

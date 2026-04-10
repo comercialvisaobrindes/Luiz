@@ -93,13 +93,13 @@ export default function Conversas() {
   const [showInfo, setShowInfo] = useState(false);
   const queryClient = useQueryClient();
 
-  const { data: ticketsData } = useListTickets({ pageNumber: "1", pageSize: "50" });
-  const tickets = (ticketsData as any)?.data || ticketsData || [];
-  const ticketList = Array.isArray(tickets) ? tickets : [];
+  const { data: ticketsData } = useListTickets({ pageNumber: "1", pageSize: "50" }, { query: { refetchInterval: 5000 } });
+  const rawTickets = (ticketsData as any);
+  const ticketList: any[] = rawTickets?.tickets || rawTickets?.data || (Array.isArray(rawTickets) ? rawTickets : []);
 
-  const { data: messagesData } = useListMessages(selectedId!, undefined, { query: { enabled: selectedId !== null } });
-  const messages = (messagesData as any)?.data || messagesData || [];
-  const msgList = Array.isArray(messages) ? messages : [];
+  const { data: messagesData } = useListMessages(selectedId!, undefined, { query: { enabled: selectedId !== null, refetchInterval: selectedId !== null ? 3000 : false } });
+  const rawMsgs = (messagesData as any);
+  const msgList: any[] = rawMsgs?.messages || rawMsgs?.data || (Array.isArray(rawMsgs) ? rawMsgs : []);
 
   const sendMsg = useSendMessage();
   const closeTicket = useCloseTicket();

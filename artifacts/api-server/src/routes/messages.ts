@@ -1,7 +1,8 @@
 import { Router, IRouter } from "express";
 import { eq, sql } from "drizzle-orm";
-import { db, messagesTable, ticketsTable, activityTable } from "@workspace/db";
+import { db, messagesTable, ticketsTable, activityTable, contactsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
+import { waManager } from "../lib/whatsapp-manager";
 
 const router: IRouter = Router();
 
@@ -57,6 +58,18 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
     userId,
     ticketId,
   });
+
+  // Send via WhatsApp if the ticket has a WhatsApp connection
+  const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));
+  if (ticket?.whatsappId && ticket?.contactId && ticket?.channel === "whatsapp") {
+    const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, ticket.contactId));
+    if (contact?.number && waManager.isActive(ticket.whatsappId)) {
+      const jid = contact.number.includes("@") ? contact.number : `${contact.number}@s.whatsapp.net`;
+      waManager.sendTextMessage(ticket.whatsappId, jid, body).catch((e) => {
+        console.error("[WA] Failed to send message via WhatsApp:", e?.message);
+      });
+    }
+  }
 
   res.status(201).json(message);
 });

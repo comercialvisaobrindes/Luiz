@@ -287,7 +287,7 @@ export default function Crm() {
                     <div className="flex items-center justify-center h-16 text-xs text-zinc-600 border border-dashed border-white/5 rounded-lg mx-0.5">Vazio</div>
                   )}
                   {colDeals.map((deal) => (
-                    <button key={deal.id} onClick={() => setSelectedDeal(deal)} className="w-full bg-[#111214] rounded-lg p-3 border border-white/5 hover:border-[var(--col-color)]/40 transition-colors text-left" style={{ "--col-color": col.color } as any}>
+                    <div key={deal.id} onClick={() => setSelectedDeal(deal)} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSelectedDeal(deal)} className="w-full bg-[#111214] rounded-lg p-3 border border-white/5 hover:border-[var(--col-color)]/40 transition-colors text-left cursor-pointer" style={{ "--col-color": col.color } as any}>
                       <div className="flex items-center gap-2 mb-2">
                         <div className="h-6 w-6 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-xs flex-shrink-0">{deal.contactName.charAt(0).toUpperCase()}</div>
                         <div className="flex-1 min-w-0">
@@ -304,7 +304,7 @@ export default function Crm() {
                         </div>
                         {deal.value > 0 && <span className="text-xs font-semibold text-[#22c55e]">R$ {deal.value.toFixed(2).replace(".", ",")}</span>}
                       </div>
-                    </button>
+                    </div>
                   ))}
                 </div>
 

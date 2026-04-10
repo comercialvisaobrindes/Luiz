@@ -2,6 +2,7 @@ import { Router, IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, whatsappConnectionsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
+import { waManager } from "../lib/whatsapp-manager";
 
 const router: IRouter = Router();
 
@@ -21,12 +22,15 @@ router.post("/whatsapp", authMiddleware, async (req, res): Promise<void> => {
     isDefault: isDefault || false,
     status: "DISCONNECTED",
   }).returning();
+  // Start the Baileys session in background so QR code can be scanned
+  waManager.startSession(conn.id).catch((e) => console.error("[WA] startSession error:", e));
   res.status(201).json(conn);
 });
 
 router.delete("/whatsapp/:id", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
+  await waManager.stopSession(id);
   const [deleted] = await db.delete(whatsappConnectionsTable).where(eq(whatsappConnectionsTable.id, id)).returning();
   if (!deleted) {
     res.status(404).json({ error: "Conexão não encontrada" });
@@ -38,22 +42,46 @@ router.delete("/whatsapp/:id", authMiddleware, async (req, res): Promise<void> =
 router.get("/whatsapp/:id/qr", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
+
   const [conn] = await db.select().from(whatsappConnectionsTable).where(eq(whatsappConnectionsTable.id, id));
   if (!conn) {
     res.status(404).json({ error: "Conexão não encontrada" });
     return;
   }
-  // Simulate QR code - in production this connects to Baileys
-  await db.update(whatsappConnectionsTable).set({ status: "qrcode" }).where(eq(whatsappConnectionsTable.id, id));
-  res.json({
-    qrcode: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-    status: "qrcode",
-  });
+
+  // If already has a QR code stored in DB, return it
+  if (conn.qrcode && conn.status === "qrcode") {
+    res.json({ qrcode: conn.qrcode, status: conn.status });
+    return;
+  }
+
+  // If not running, start session to generate QR
+  if (!waManager.isActive(id)) {
+    waManager.startSession(id).catch((e) => console.error("[WA] startSession error:", e));
+  }
+
+  // Return current DB status
+  res.json({ qrcode: conn.qrcode || null, status: conn.status });
+});
+
+router.post("/whatsapp/:id/reconnect", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+
+  await waManager.stopSession(id);
+  await db.update(whatsappConnectionsTable).set({ status: "DISCONNECTED", qrcode: null }).where(eq(whatsappConnectionsTable.id, id));
+
+  setTimeout(() => {
+    waManager.startSession(id).catch((e) => console.error("[WA] reconnect error:", e));
+  }, 500);
+
+  res.json({ message: "Reconectando..." });
 });
 
 router.post("/whatsapp/:id/disconnect", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
+  await waManager.stopSession(id);
   await db.update(whatsappConnectionsTable).set({ status: "DISCONNECTED", qrcode: null, phoneNumber: null }).where(eq(whatsappConnectionsTable.id, id));
   res.json({ message: "Desconectado" });
 });
