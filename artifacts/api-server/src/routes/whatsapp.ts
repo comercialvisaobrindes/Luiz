@@ -1,6 +1,6 @@
 import { Router, IRouter } from "express";
 import { eq } from "drizzle-orm";
-import { db, whatsappConnectionsTable } from "@workspace/db";
+import { db, whatsappConnectionsTable, ticketsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 import { waManager } from "../lib/whatsapp-manager";
 
@@ -30,12 +30,23 @@ router.post("/whatsapp", authMiddleware, async (req, res): Promise<void> => {
 router.delete("/whatsapp/:id", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
-  await waManager.stopSession(id);
-  const [deleted] = await db.delete(whatsappConnectionsTable).where(eq(whatsappConnectionsTable.id, id)).returning();
-  if (!deleted) {
+
+  // Stop the WhatsApp session first
+  await waManager.stopSession(id).catch(() => {});
+
+  // Verify connection exists before attempting delete
+  const [conn] = await db.select().from(whatsappConnectionsTable).where(eq(whatsappConnectionsTable.id, id));
+  if (!conn) {
     res.status(404).json({ error: "Conexão não encontrada" });
     return;
   }
+
+  // Nullify whatsappId on all tickets linked to this connection to avoid FK violation
+  await db.update(ticketsTable)
+    .set({ whatsappId: null })
+    .where(eq(ticketsTable.whatsappId, id));
+
+  await db.delete(whatsappConnectionsTable).where(eq(whatsappConnectionsTable.id, id));
   res.sendStatus(204);
 });
 
