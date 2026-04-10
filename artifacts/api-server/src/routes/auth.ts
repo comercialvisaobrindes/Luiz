@@ -13,7 +13,16 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email));
+  let user: typeof usersTable.$inferSelect | undefined;
+  try {
+    const rows = await db.select().from(usersTable).where(eq(usersTable.email, email));
+    user = rows[0];
+  } catch (err: any) {
+    console.error("[login] DB error:", err?.message || err);
+    res.status(500).json({ error: "Erro interno ao autenticar. Verifique os logs do servidor." });
+    return;
+  }
+
   if (!user || !verifyPassword(password, user.passwordHash)) {
     res.status(401).json({ error: "Credenciais inválidas" });
     return;
