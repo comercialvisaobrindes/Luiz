@@ -1,8 +1,10 @@
 import { Router, IRouter } from "express";
+import { readFileSync, writeFileSync } from "node:fs";
 import { eq, ilike, or, sql, inArray, and, ne } from "drizzle-orm";
 import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable } from "@workspace/db";
 import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { broadcast } from "../lib/sse";
+import { waManager } from "../lib/whatsapp-manager";
 
 /**
  * Normalize a Brazilian phone number to a canonical form for duplicate detection.
@@ -194,20 +196,42 @@ router.get("/contacts/:id/profile-picture", async (req, res): Promise<void> => {
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id));
   if (!contact) { res.status(404).end(); return; }
 
-  // Try profilePicUrl from schema column first, then extraInfo
+  // 1. Try locally cached file first
+  if (waManager.hasFreshProfilePic(id)) {
+    try {
+      const buf = readFileSync(waManager.profilePicPath(id));
+      res.set("Content-Type", "image/jpeg").set("Cache-Control", "max-age=3600").send(buf);
+      return;
+    } catch { /* fall through */ }
+  }
+
+  // 2. Try to fetch from any active WhatsApp session
+  const fetched = await waManager.refreshProfilePicFromAnySession(id, contact.number);
+  if (fetched) {
+    try {
+      const buf = readFileSync(waManager.profilePicPath(id));
+      res.set("Content-Type", "image/jpeg").set("Cache-Control", "max-age=3600").send(buf);
+      return;
+    } catch { /* fall through */ }
+  }
+
+  // 3. Fall back to URL stored in DB
   const extra = contact.extraInfo ? (() => { try { return JSON.parse(contact.extraInfo as string); } catch { return {}; } })() : {};
   const picUrl = contact.profilePicUrl || extra?.profilePicUrl || extra?.profilePic;
   if (picUrl) {
     try {
-      const resp = await fetch(picUrl);
+      const resp = await fetch(picUrl, { signal: AbortSignal.timeout(5000) });
       if (resp.ok) {
         const buf = await resp.arrayBuffer();
         const ct = resp.headers.get("content-type") || "image/jpeg";
+        // Also cache locally for future requests
+        try { writeFileSync(waManager.profilePicPath(id), Buffer.from(buf)); } catch {}
         res.set("Content-Type", ct).set("Cache-Control", "max-age=3600").send(Buffer.from(buf));
         return;
       }
     } catch { /* fall through */ }
   }
+
   res.status(404).end();
 });
 

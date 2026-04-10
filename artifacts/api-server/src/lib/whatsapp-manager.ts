@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable, usersTable } from "@workspace/db";
@@ -8,6 +8,8 @@ import { broadcast } from "./sse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_BASE = path.resolve("/tmp/whatsapp-auth");
+const PROFILE_PICS_DIR = path.resolve("/tmp/profile-pics");
+if (!existsSync(PROFILE_PICS_DIR)) mkdirSync(PROFILE_PICS_DIR, { recursive: true });
 
 // ─── Lazy imports for Baileys (ESM) ───────────────────────────────────────────
 
@@ -277,10 +279,16 @@ class WhatsappManager extends EventEmitter {
               number: contactIdentifier,
               extraInfo: JSON.stringify({ origin: isGroupMsg ? "WhatsApp Group" : "WhatsApp" }),
             }).returning();
+            // Fire-and-forget: fetch profile picture for new contact
+            this.fetchAndSaveProfilePic(contact.id, jid, connectionId).catch(() => {});
           } else if (isGroupMsg && msg.pushName && contact.name !== msg.pushName) {
             // Update group name if WhatsApp provides it
             await db.update(contactsTable).set({ name: msg.pushName }).where(eq(contactsTable.id, contact.id));
             contact = { ...contact, name: msg.pushName };
+          }
+          // Refresh profile pic if we don't have a cached version yet
+          if (!this.hasFreshProfilePic(contact.id)) {
+            this.fetchAndSaveProfilePic(contact.id, jid, connectionId).catch(() => {});
           }
 
           // Find the best existing ticket: prefer open > pending > (skip closed)
@@ -438,6 +446,46 @@ class WhatsappManager extends EventEmitter {
 
   isActive(connectionId: number): boolean {
     return this.sessions.has(connectionId);
+  }
+
+  /** Path to locally cached profile pic for a contact */
+  profilePicPath(contactId: number): string {
+    return path.join(PROFILE_PICS_DIR, `${contactId}.jpg`);
+  }
+
+  /** Check if cached pic exists and is fresh (< 24h) */
+  hasFreshProfilePic(contactId: number): boolean {
+    const p = this.profilePicPath(contactId);
+    if (!existsSync(p)) return false;
+    const age = Date.now() - statSync(p).mtimeMs;
+    return age < 24 * 60 * 60 * 1000;
+  }
+
+  /** Fetch profile pic from WhatsApp and save to disk. Returns true on success. */
+  async fetchAndSaveProfilePic(contactId: number, jid: string, connectionId: number): Promise<boolean> {
+    const session = this.sessions.get(connectionId);
+    if (!session) return false;
+    try {
+      const url = await session.sock.profilePictureUrl(jid, "image").catch(() => undefined);
+      if (!url) return false;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!resp.ok) return false;
+      const buf = Buffer.from(await resp.arrayBuffer());
+      writeFileSync(this.profilePicPath(contactId), buf);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Try to get profile pic using any active session. Used by contacts route. */
+  async refreshProfilePicFromAnySession(contactId: number, phoneNumber: string): Promise<boolean> {
+    const jid = phoneNumber.includes("@") ? phoneNumber : `${phoneNumber}@s.whatsapp.net`;
+    for (const [connId] of this.sessions) {
+      const ok = await this.fetchAndSaveProfilePic(contactId, jid, connId);
+      if (ok) return true;
+    }
+    return false;
   }
 
   async restoreAllSessions(): Promise<void> {
