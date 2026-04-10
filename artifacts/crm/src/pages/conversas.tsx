@@ -193,6 +193,7 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
   const columns: any[] = (colsData as any)?.columns || (Array.isArray(colsData) ? colsData : []);
   const [form, setForm] = useState({ columnId: "", value: "" });
   const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
   const [, navigate] = useLocation();
 
   const handleSave = async () => {
@@ -211,9 +212,10 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
       }),
     });
     setSaving(false);
-    onClose();
-    navigate("/crm");
+    setDone(true);
   };
+
+  const selectedColumn = columns.find((c: any) => String(c.id) === form.columnId);
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
@@ -223,30 +225,57 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
           <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
         </div>
         <div className="p-5 space-y-4">
-          <div className="flex items-center gap-3 p-3 bg-white/3 rounded-xl border border-white/5">
-            <ContactAvatar contactId={ticket.contact?.id} name={ticket.contact?.name || "#"} size="sm" />
-            <div>
-              <div className="text-sm font-medium text-white">{ticket.contact?.name || ticket.contact?.number}</div>
-              <div className="text-xs text-zinc-500">{ticket.contact?.number}</div>
-            </div>
-          </div>
-          <div>
-            <label className="text-xs text-zinc-400 font-medium block mb-1.5">Etapa do funil *</label>
-            <select className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40" value={form.columnId} onChange={e => setForm({ ...form, columnId: e.target.value })}>
-              <option value="">Selecione uma etapa...</option>
-              {columns.map((c: any) => <option key={c.id} value={c.id}>{c.title}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs text-zinc-400 font-medium block mb-1.5">Valor da negociação (R$)</label>
-            <input type="number" className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="0,00" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
-          </div>
-          <div className="flex gap-3">
-            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700">Cancelar</button>
-            <button onClick={handleSave} disabled={saving || !form.columnId} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40 transition-colors">
-              {saving ? "Criando..." : "Criar Card"}
-            </button>
-          </div>
+          {done ? (
+            <>
+              <div className="flex flex-col items-center gap-3 py-4">
+                <div className="h-14 w-14 rounded-full bg-[#22c55e]/10 border border-[#22c55e]/20 flex items-center justify-center">
+                  <Check className="h-7 w-7 text-[#22c55e]" />
+                </div>
+                <div className="text-center">
+                  <p className="text-sm font-semibold text-white">Card criado com sucesso!</p>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    {ticket.contact?.name || ticket.contact?.number} foi adicionado em{" "}
+                    <span className="text-zinc-300 font-medium">{selectedColumn?.title}</span>
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={onClose} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] transition-colors">
+                  Continuar conversa
+                </button>
+                <button onClick={() => { onClose(); navigate("/crm"); }} className="flex items-center gap-1.5 px-4 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 transition-colors whitespace-nowrap">
+                  Ver no CRM <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 p-3 bg-white/3 rounded-xl border border-white/5">
+                <ContactAvatar contactId={ticket.contact?.id} name={ticket.contact?.name || "#"} size="sm" />
+                <div>
+                  <div className="text-sm font-medium text-white">{ticket.contact?.name || ticket.contact?.number}</div>
+                  <div className="text-xs text-zinc-500">{ticket.contact?.number}</div>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-400 font-medium block mb-1.5">Etapa do funil *</label>
+                <select className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40" value={form.columnId} onChange={e => setForm({ ...form, columnId: e.target.value })}>
+                  <option value="">Selecione uma etapa...</option>
+                  {columns.map((c: any) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-400 font-medium block mb-1.5">Valor da negociação (R$)</label>
+                <input type="number" className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="0,00" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
+              </div>
+              <div className="flex gap-3">
+                <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700">Cancelar</button>
+                <button onClick={handleSave} disabled={saving || !form.columnId} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40 transition-colors">
+                  {saving ? "Criando..." : "Criar Card"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
