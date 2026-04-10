@@ -33,7 +33,7 @@ async function getTicketFull(ticketId: number) {
 }
 
 router.get("/tickets", authMiddleware, async (req, res): Promise<void> => {
-  const { status, queueId, userId, search, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const { status, queueId, userId, search, isGroup, page = "1", limit = "20" } = req.query as Record<string, string>;
   const pageNum = parseInt(page, 10);
   const limitNum = parseInt(limit, 10);
   const offset = (pageNum - 1) * limitNum;
@@ -42,6 +42,9 @@ router.get("/tickets", authMiddleware, async (req, res): Promise<void> => {
   if (status) conditions.push(eq(ticketsTable.status, status));
   if (queueId) conditions.push(eq(ticketsTable.queueId, parseInt(queueId, 10)));
   if (userId) conditions.push(eq(ticketsTable.userId, parseInt(userId, 10)));
+  // isGroup filter: "true" = group chats only, "false" = individual chats only
+  if (isGroup === "true") conditions.push(eq(ticketsTable.isGroup, true));
+  else if (isGroup === "false" || !isGroup) conditions.push(eq(ticketsTable.isGroup, false));
 
   const baseQuery = conditions.length > 0
     ? db.select().from(ticketsTable).where(and(...conditions))

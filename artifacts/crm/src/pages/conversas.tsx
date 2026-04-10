@@ -7,11 +7,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquare, Send, Paperclip, Phone, ArrowLeftRight, X, Plus,
   Smile, ChevronRight, Calendar, FileText, Zap, BellOff, Eye, MoreVertical,
-  CheckCheck, Clock, Users, Inbox, XCircle, UserCheck, Bot,
+  CheckCheck, Clock, Users, Inbox, XCircle, UserCheck, Bot, UsersRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type StatusTab = "pending" | "open" | "closed";
+type MainTab = "abertas" | "resolvidos" | "grupos";
+type SubTab = "open" | "pending";
 
 const TOKEN = () => localStorage.getItem("crm_token") || "";
 const API = (path: string) => `/api${path}`;
@@ -198,15 +199,11 @@ function InfoPanel({ ticket, onClose }: { ticket: any; onClose: () => void }) {
   );
 }
 
-const STATUS_TABS: { id: StatusTab; label: string; icon: any; color: string }[] = [
-  { id: "pending", label: "Pendentes", icon: Clock, color: "text-yellow-400" },
-  { id: "open", label: "Atendendo", icon: CheckCheck, color: "text-[#22c55e]" },
-  { id: "closed", label: "Encerrados", icon: XCircle, color: "text-zinc-500" },
-];
 
 export default function Conversas() {
   const [search, setSearch] = useState("");
-  const [statusTab, setStatusTab] = useState<StatusTab>("pending");
+  const [mainTab, setMainTab] = useState<MainTab>("abertas");
+  const [subTab, setSubTab] = useState<SubTab>("open");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [showInfo, setShowInfo] = useState(false);
@@ -257,19 +254,29 @@ export default function Conversas() {
     ? allQuickReplies.filter((r: any) => !qrFilter || r.shortcut.toLowerCase().includes(qrFilter) || r.message.toLowerCase().includes(qrFilter))
     : [];
 
-  // Fetch tickets for current status tab
+  // Build params for ticket fetching based on current tab
+  const ticketParams = (() => {
+    if (mainTab === "abertas") return { status: subTab, isGroup: "false", limit: 50 } as any;
+    if (mainTab === "resolvidos") return { status: "closed", isGroup: "false", limit: 50 } as any;
+    if (mainTab === "grupos") return { isGroup: "true", limit: 50 } as any;
+    return {};
+  })();
+
+  // Fetch tickets for current tabs
   const { data: ticketsData, isLoading: ticketsLoading } = useListTickets(
-    { status: statusTab, limit: 50 },
+    ticketParams,
     { query: { refetchInterval: 8000 } }
   );
   const rawTickets = ticketsData as any;
   const ticketList: any[] = rawTickets?.tickets || rawTickets?.data || (Array.isArray(rawTickets) ? rawTickets : []);
 
-  // Count all statuses for badges
-  const { data: pendingData } = useListTickets({ status: "pending", limit: 1 }, { query: { refetchInterval: 10000 } });
-  const { data: openData } = useListTickets({ status: "open", limit: 1 }, { query: { refetchInterval: 10000 } });
+  // Count badges for sub-tabs and groups
+  const { data: pendingData } = useListTickets({ status: "pending", isGroup: "false", limit: 1 } as any, { query: { refetchInterval: 10000 } });
+  const { data: openData } = useListTickets({ status: "open", isGroup: "false", limit: 1 } as any, { query: { refetchInterval: 10000 } });
+  const { data: groupData } = useListTickets({ isGroup: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
   const pendingCount = (pendingData as any)?.total || 0;
   const openCount = (openData as any)?.total || 0;
+  const groupCount = (groupData as any)?.total || 0;
 
   const { data: messagesData } = useListMessages(selectedId!, undefined, {
     query: { enabled: selectedId !== null, refetchInterval: selectedId !== null ? 5000 : false }
@@ -303,7 +310,8 @@ export default function Conversas() {
     if (!selectedId) return;
     await authFetch(`/tickets/${selectedId}/accept`, { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
-    setStatusTab("open");
+    setMainTab("abertas");
+    setSubTab("open");
     setSelectedId(null);
   };
 
@@ -319,7 +327,8 @@ export default function Conversas() {
     if (!selectedId) return;
     await authFetch(`/tickets/${selectedId}/reopen`, { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
-    setStatusTab("open");
+    setMainTab("abertas");
+    setSubTab("open");
     setSelectedId(null);
   };
 
@@ -343,19 +352,19 @@ export default function Conversas() {
     }
   };
 
-  const handleTabChange = (t: StatusTab) => {
-    setStatusTab(t);
+  const handleMainTabChange = (t: MainTab) => {
+    setMainTab(t);
+    setSelectedId(null);
+    setShowInfo(false);
+  };
+
+  const handleSubTabChange = (t: SubTab) => {
+    setSubTab(t);
     setSelectedId(null);
     setShowInfo(false);
   };
 
   const applyQuickReply = (msg: string) => { setMessage(msg); setShowQuickReplies(false); };
-
-  const tabCount = (tab: StatusTab) => {
-    if (tab === "pending") return pendingCount;
-    if (tab === "open") return openCount;
-    return 0;
-  };
 
   return (
     <div className="flex h-full bg-[#0d0f10]" onClick={() => showTicketMenu && setShowTicketMenu(false)}>
@@ -389,30 +398,67 @@ export default function Conversas() {
           </div>
         </div>
 
-        {/* Status tabs */}
+        {/* Main tabs: ABERTAS / RESOLVIDOS / GRUPOS */}
         <div className="flex border-b border-white/5">
-          {STATUS_TABS.map((t) => {
-            const count = tabCount(t.id);
-            return (
-              <button
-                key={t.id}
-                onClick={() => handleTabChange(t.id)}
-                className={cn(
-                  "flex-1 flex items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors relative border-b-2",
-                  statusTab === t.id ? "border-[#22c55e] text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
-                )}
-              >
-                <t.icon className={cn("h-3 w-3", statusTab === t.id ? t.color : "")} />
-                {t.label}
-                {count > 0 && t.id !== "closed" && (
-                  <span className={cn("absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 rounded-full text-[9px] flex items-center justify-center font-bold leading-none", t.id === "pending" ? "bg-yellow-500 text-black" : "bg-[#22c55e] text-black")}>
-                    {count > 99 ? "99+" : count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {([
+            { id: "abertas" as MainTab, label: "ABERTAS", icon: Inbox },
+            { id: "resolvidos" as MainTab, label: "RESOLVIDOS", icon: CheckCheck },
+            { id: "grupos" as MainTab, label: "GRUPOS", icon: UsersRound },
+          ]).map(t => (
+            <button
+              key={t.id}
+              onClick={() => handleMainTabChange(t.id)}
+              className={cn(
+                "flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-semibold tracking-wide transition-colors relative border-b-2",
+                mainTab === t.id ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-500 hover:text-zinc-300"
+              )}
+            >
+              <t.icon className="h-3.5 w-3.5" />
+              <span>{t.label}</span>
+              {t.id === "grupos" && groupCount > 0 && (
+                <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-[#22c55e] text-black">
+                  {groupCount > 99 ? "99+" : groupCount}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
+
+        {/* Sub-tabs (only under ABERTAS): ATENDENDO / AGUARDANDO */}
+        {mainTab === "abertas" && (
+          <div className="flex border-b border-white/5 bg-[#0c0e10]/60">
+            <button
+              onClick={() => handleSubTabChange("open")}
+              className={cn(
+                "flex-1 relative flex items-center justify-center gap-1.5 py-2 text-[11px] font-medium transition-colors border-b-2",
+                subTab === "open" ? "border-[#22c55e] text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
+              )}
+            >
+              <CheckCheck className={cn("h-3 w-3", subTab === "open" ? "text-[#22c55e]" : "")} />
+              ATENDENDO
+              {openCount > 0 && (
+                <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full text-[9px] flex items-center justify-center font-bold bg-[#22c55e] text-black">
+                  {openCount > 99 ? "99+" : openCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => handleSubTabChange("pending")}
+              className={cn(
+                "flex-1 relative flex items-center justify-center gap-1.5 py-2 text-[11px] font-medium transition-colors border-b-2",
+                subTab === "pending" ? "border-yellow-400 text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
+              )}
+            >
+              <Clock className={cn("h-3 w-3", subTab === "pending" ? "text-yellow-400" : "")} />
+              AGUARDANDO
+              {pendingCount > 0 && (
+                <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full text-[9px] flex items-center justify-center font-bold bg-yellow-500 text-black">
+                  {pendingCount > 99 ? "99+" : pendingCount}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Ticket list */}
         <div className="flex-1 overflow-y-auto">
@@ -431,7 +477,12 @@ export default function Conversas() {
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-32 gap-2">
               <MessageSquare className="h-6 w-6 text-zinc-700" />
-              <p className="text-xs text-zinc-600">Nenhuma conversa {statusTab === "pending" ? "pendente" : statusTab === "open" ? "em atendimento" : "encerrada"}</p>
+              <p className="text-xs text-zinc-600">
+                {mainTab === "abertas" && subTab === "open" && "Nenhuma conversa em atendimento"}
+                {mainTab === "abertas" && subTab === "pending" && "Nenhuma conversa aguardando"}
+                {mainTab === "resolvidos" && "Nenhuma conversa encerrada"}
+                {mainTab === "grupos" && "Nenhuma conversa de grupo"}
+              </p>
             </div>
           ) : (
             filtered.map((ticket: any) => {
@@ -494,8 +545,8 @@ export default function Conversas() {
             <p className="text-xs text-zinc-600 mt-1">{ticketList.length} conversa{ticketList.length !== 1 ? "s" : ""} disponíve{ticketList.length !== 1 ? "is" : "l"}</p>
           </div>
           {pendingCount > 0 && (
-            <button onClick={() => handleTabChange("pending")} className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-400 text-sm hover:bg-yellow-500/20 transition-colors">
-              <Clock className="h-4 w-4" /> {pendingCount} conversa{pendingCount !== 1 ? "s" : ""} pendente{pendingCount !== 1 ? "s" : ""}
+            <button onClick={() => { handleMainTabChange("abertas"); handleSubTabChange("pending"); }} className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-400 text-sm hover:bg-yellow-500/20 transition-colors">
+              <Clock className="h-4 w-4" /> {pendingCount} conversa{pendingCount !== 1 ? "s" : ""} aguardando
             </button>
           )}
         </div>

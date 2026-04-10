@@ -160,12 +160,12 @@ class WhatsappManager extends EventEmitter {
         console.log(`[WA] ${connectionId} msg jid=${jid} fromMe=${msg.key?.fromMe} type=${type} keys=${msgKeys.join(",")}`);
 
         if (!msg.message) { console.log(`[WA] ${connectionId} skip: no msg.message`); continue; }
-        // Skip group messages and broadcast (@g.us, @broadcast)
-        if (jid.endsWith("@g.us") || jid.endsWith("@broadcast")) { console.log(`[WA] ${connectionId} skip: group/broadcast`); continue; }
-        // Skip status updates
-        if (jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: status`); continue; }
+        // Skip broadcast and status (but NOT @g.us groups — we handle those now)
+        if (jid.endsWith("@broadcast") || jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: broadcast/status`); continue; }
         // Skip @lid JIDs — these are internal WhatsApp Linked Device IDs, not real phone numbers
         if (jid.endsWith("@lid")) { console.log(`[WA] ${connectionId} skip: lid jid`); continue; }
+
+        const isGroupMsg = jid.endsWith("@g.us");
         // For fromMe=true + notify: check if waMessageId already in DB (sent by CRM → already saved).
         // If NOT in DB, it was sent from the phone — process and save it.
         // For fromMe=true + append: always process (history sync from phone/WhatsApp Web).
@@ -211,24 +211,35 @@ class WhatsappManager extends EventEmitter {
           "[mídia]";
 
         const waMessageId: string | undefined = msg.key?.id;
-        console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
+        const isSentByMe = !!msg.key.fromMe; // true = sent from phone/WhatsApp Web
 
-        // Normalize JID: handle @lid (linked devices) and @s.whatsapp.net
-        const phone = jid
-          .replace("@s.whatsapp.net", "")
-          .replace("@lid", "")
-          .split(":")[0]; // strip device suffix
+        // For group messages: use group JID as identifier; get sender from participant
+        const senderJid = isGroupMsg ? (msg.key.participant || "") : jid;
+        const senderPhone = senderJid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
+        const senderName = msg.pushName || senderPhone;
+
+        // Contact identifier: for groups use group JID, for individual use phone
+        const contactIdentifier = isGroupMsg
+          ? jid // e.g. "120363418680072145@g.us"
+          : jid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
+
+        console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} group=${isGroupMsg} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
 
         try {
-          // Find or create contact
-          let [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, phone));
+          // Find or create contact (for groups, use the group JID as the "number")
+          let [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, contactIdentifier));
           if (!contact) {
-            const name = msg.pushName || phone;
+            // For groups, name from pushName or JID; for individuals, from pushName or phone
+            const name = isGroupMsg ? (msg.pushName || `Grupo ${contactIdentifier.slice(0, 10)}`) : (msg.pushName || contactIdentifier);
             [contact] = await db.insert(contactsTable).values({
               name,
-              number: phone,
-              extraInfo: JSON.stringify({ origin: "WhatsApp" }),
+              number: contactIdentifier,
+              extraInfo: JSON.stringify({ origin: isGroupMsg ? "WhatsApp Group" : "WhatsApp" }),
             }).returning();
+          } else if (isGroupMsg && msg.pushName && contact.name !== msg.pushName) {
+            // Update group name if WhatsApp provides it
+            await db.update(contactsTable).set({ name: msg.pushName }).where(eq(contactsTable.id, contact.id));
+            contact = { ...contact, name: msg.pushName };
           }
 
           // Find the best existing ticket: prefer open > pending > (skip closed)
@@ -247,13 +258,12 @@ class WhatsappManager extends EventEmitter {
           const isNewTicket = !existingTicket || existingTicket.status === "closed";
           let ticket = existingTicket;
 
-          const isSentByMe = !!msg.key.fromMe; // true = sent from phone/WhatsApp Web
-
           if (isNewTicket) {
             [ticket] = await db.insert(ticketsTable).values({
               contactId: contact.id,
               whatsappId: connectionId,
               channel: "whatsapp",
+              isGroup: isGroupMsg,
               status: isSentByMe ? "open" : "pending",
               lastMessage: body,
               unreadMessages: isSentByMe ? 0 : 1,
@@ -279,9 +289,14 @@ class WhatsappManager extends EventEmitter {
             }
           }
 
+          // For group messages, prepend sender name so agents know who wrote it
+          const finalBody = isGroupMsg && !isSentByMe && senderName
+            ? `*${senderName}:* ${body}`
+            : body;
+
           await db.insert(messagesTable).values({
             ticketId: ticket!.id,
-            body,
+            body: finalBody,
             fromMe: isSentByMe,
             mediaType: mediaType || "chat",
             mediaUrl: mediaUrl || null,
@@ -289,14 +304,14 @@ class WhatsappManager extends EventEmitter {
             read: isSentByMe, // messages sent by us are already read
           });
 
-          this.emit("message", connectionId, ticket!.id, body);
-          broadcast("ticket_message", { ticketId: ticket!.id, body, fromMe: isSentByMe, contactName: contact.name });
+          this.emit("message", connectionId, ticket!.id, finalBody);
+          broadcast("ticket_message", { ticketId: ticket!.id, body: finalBody, fromMe: isSentByMe, contactName: contact.name });
           if (isNewTicket && !isSentByMe) {
             broadcast("ticket_new", { ticketId: ticket!.id, contactName: contact.name });
           }
 
-          // ── Chatbot auto-response — only for incoming customer messages ──
-          if (!isSentByMe && ticket!.status === "pending") {
+          // ── Chatbot auto-response — only for individual incoming messages ──
+          if (!isSentByMe && !isGroupMsg && ticket!.status === "pending") {
             try {
               const activeBots = await db.select().from(chatbotsTable).where(eq(chatbotsTable.isActive, true));
               const matchingBot = activeBots.find((bot) => {
