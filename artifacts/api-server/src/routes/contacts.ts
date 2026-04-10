@@ -89,15 +89,15 @@ router.patch("/contacts/:id", authMiddleware, async (req, res): Promise<void> =>
   res.json(result);
 });
 
-router.get("/contacts/:id/profile-picture", authMiddleware, async (req, res): Promise<void> => {
+router.get("/contacts/:id/profile-picture", async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
   const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id));
   if (!contact) { res.status(404).end(); return; }
 
-  // Try profilePicUrl from extraInfo
-  const extra = contact.extraInfo as any;
-  const picUrl = extra?.profilePicUrl || extra?.profilePic;
+  // Try profilePicUrl from schema column first, then extraInfo
+  const extra = contact.extraInfo ? (() => { try { return JSON.parse(contact.extraInfo as string); } catch { return {}; } })() : {};
+  const picUrl = contact.profilePicUrl || extra?.profilePicUrl || extra?.profilePic;
   if (picUrl) {
     try {
       const resp = await fetch(picUrl);

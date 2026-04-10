@@ -16,6 +16,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  UserCog,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -25,14 +26,12 @@ const NAV_ITEMS = [
   { href: "/conversas", label: "Conversas", icon: MessageSquare },
   { href: "/crm", label: "CRM", icon: Briefcase },
   { href: "/contatos", label: "Contatos", icon: Users },
-  { href: "/database", label: "Database", icon: Database },
   { href: "/agenda", label: "Agenda", icon: Calendar },
   { href: "/canais", label: "Canais", icon: Radio },
   { href: "/webhooks", label: "Webhooks", icon: Webhook },
+  { href: "/database", label: "Database", icon: Database },
+  { href: "/users", label: "Usuários", icon: UserCog },
 ];
-
-const LOGO_KEY = "visao_crm_logo";
-const DEFAULT_LOGO = "/visao-logo.png";
 
 export function Sidebar() {
   const [location] = useLocation();

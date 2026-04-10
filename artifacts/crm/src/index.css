@@ -203,17 +203,30 @@
 }
 
 /* ─── Sidebar base ───────────────────────────────────────────── */
-.sidebar-bg { background-color: var(--sidebar-bg, #111214); }
+.sidebar-bg { background-color: var(--sidebar-bg, #0c0e10); }
 
-/* ─── Theme: Dark ────────────────────────────────────────────── */
+/* ─── Theme: Dark (high-contrast layers) ────────────────────── */
+/*  L0 app bg: #07090a  – almost black                           */
+/*  L1 sidebar: #0c0e10 – very dark gray                         */
+/*  L2 card bg: #161a1d – dark gray                              */
+/*  L3 inner: #1f2427  – medium-dark gray                        */
+/*  L4 elevated: #2a2f33 – raised elements                       */
 :root, html.theme-dark {
-  --sidebar-bg: #141618;
-  --page-bg: #0d0f10;
-  --card-bg: #1e2023;
-  --card-inner: #161819;
+  --sidebar-bg: #0c0e10;
+  --page-bg: #07090a;
+  --card-bg: #161a1d;
+  --card-inner: #1f2427;
 }
-html.theme-dark .bg-\[\#1a1c1e\] { background-color: #1e2023 !important; }
-html.theme-dark .bg-\[\#111214\] { background-color: #161819 !important; }
+
+/* Override hardcoded colors for dark mode */
+html.theme-dark body { background-color: #07090a; }
+html.theme-dark .bg-\[\#0d0f10\] { background-color: #07090a !important; }
+html.theme-dark .bg-\[\#1a1c1e\] { background-color: #161a1d !important; }
+html.theme-dark .bg-\[\#111214\] { background-color: #1f2427 !important; }
+html.theme-dark .bg-zinc-800   { background-color: #2a2f33 !important; }
+html.theme-dark .bg-zinc-900   { background-color: #161a1d !important; }
+html.theme-dark .border-white\/5  { border-color: rgba(255,255,255,0.08) !important; }
+html.theme-dark .border-white\/10 { border-color: rgba(255,255,255,0.12) !important; }
 
 /* ─── Theme: Classic (light / branco e cinza) ────────────────── */
 html.theme-classic {
