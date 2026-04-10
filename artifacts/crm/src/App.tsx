@@ -1,11 +1,10 @@
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { AppLayout } from "@/components/layout/app-layout";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
-import { useEffect } from "react";
 
 // Pages
 import Login from "@/pages/login";
@@ -21,25 +20,21 @@ import Chatbots from "@/pages/chatbots";
 
 const queryClient = new QueryClient();
 
+const Spinner = () => (
+  <div className="flex h-screen w-screen items-center justify-center bg-background">
+    <div className="flex flex-col items-center gap-3">
+      <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+      <span className="text-sm text-muted-foreground">Carregando...</span>
+    </div>
+  </div>
+);
+
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const { user, isLoading } = useAuth();
-  const [location, setLocation] = useLocation();
+  const hasToken = !!localStorage.getItem("crm_token");
 
-  useEffect(() => {
-    if (!isLoading && !user && location !== "/login") {
-      setLocation("/login");
-    }
-  }, [user, isLoading, location, setLocation]);
-
-  if (isLoading) return (
-    <div className="flex h-full items-center justify-center bg-background">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-        <span className="text-sm text-muted-foreground">Carregando...</span>
-      </div>
-    </div>
-  );
-  if (!user) return null;
+  if (isLoading || (!user && hasToken)) return <Spinner />;
+  if (!user) return <Redirect to="/login" />;
 
   return <Component />;
 }
