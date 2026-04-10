@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, isNull, or } from "drizzle-orm";
 import { broadcast } from "./sse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,14 @@ class WhatsappManager extends EventEmitter {
       connectTimeoutMs: 60_000,
       retryRequestDelayMs: 250,
       maxMsgRetryCount: 5,
+      // Required for proper message decryption and retry
+      getMessage: async (_key: any) => {
+        return { conversation: "" };
+      },
+      // Stay online to receive real-time messages
+      markOnlineOnConnect: true,
+      // Don't sync old history on every connect (faster startup)
+      syncFullHistory: false,
     });
 
     this.sessions.set(connectionId, { sock, authState: state, saveCreds });
@@ -129,31 +137,56 @@ class WhatsappManager extends EventEmitter {
 
     // ── Incoming messages ─────────────────────────────────────────────────────
     sock.ev.on("messages.upsert", async ({ messages: msgs, type }: any) => {
-      if (type !== "notify") return;
+      console.log(`[WA] ${connectionId} messages.upsert type=${type} count=${msgs?.length}`);
+
+      // Accept both "notify" (real-time) and "append" (offline/history sync)
+      if (type !== "notify" && type !== "append") return;
+      if (!msgs || !Array.isArray(msgs)) return;
 
       for (const msg of msgs) {
-        if (!msg.message) continue;
-        const jid: string = msg.key.remoteJid || "";
+        const jid: string = msg.key?.remoteJid || "";
+        const msgKeys = msg.message ? Object.keys(msg.message) : [];
+        console.log(`[WA] ${connectionId} msg jid=${jid} fromMe=${msg.key?.fromMe} type=${type} keys=${msgKeys.join(",")}`);
+
+        if (!msg.message) { console.log(`[WA] ${connectionId} skip: no msg.message`); continue; }
         // Skip group messages and broadcast (@g.us, @broadcast)
-        if (jid.endsWith("@g.us") || jid.endsWith("@broadcast")) continue;
-        if (msg.key.fromMe) continue; // skip outgoing
+        if (jid.endsWith("@g.us") || jid.endsWith("@broadcast")) { console.log(`[WA] ${connectionId} skip: group/broadcast`); continue; }
+        if (msg.key.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe`); continue; }
         // Skip status updates
-        if (jid === "status@broadcast") continue;
+        if (jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: status`); continue; }
+
+        // Unwrap nested message types (viewOnce, ephemeral, etc.)
+        const unwrapped =
+          msg.message.ephemeralMessage?.message ||
+          msg.message.viewOnceMessage?.message ||
+          msg.message.viewOnceMessageV2?.message ||
+          msg.message.documentWithCaptionMessage?.message ||
+          msg.message;
 
         // Determine message body and type
         let mediaType = "chat";
         let mediaUrl: string | null = null;
-        const body =
-          msg.message.conversation ||
-          msg.message.extendedTextMessage?.text ||
-          msg.message.imageMessage?.caption ||
-          msg.message.videoMessage?.caption ||
-          (msg.message.imageMessage ? (mediaType = "image", "[imagem]") : null) ||
-          (msg.message.videoMessage ? (mediaType = "video", "[vídeo]") : null) ||
-          (msg.message.audioMessage ? (mediaType = "audio", "[áudio]") : null) ||
-          (msg.message.documentMessage ? (mediaType = "document", "[documento]") : null) ||
-          (msg.message.stickerMessage ? (mediaType = "sticker", "[figurinha]") : null) ||
+        const body: string =
+          unwrapped.conversation ||
+          unwrapped.extendedTextMessage?.text ||
+          unwrapped.imageMessage?.caption ||
+          unwrapped.videoMessage?.caption ||
+          (unwrapped.imageMessage ? (mediaType = "image", "[imagem]") : null) ||
+          (unwrapped.videoMessage ? (mediaType = "video", "[vídeo]") : null) ||
+          (unwrapped.audioMessage ? (mediaType = "audio", "[áudio]") : null) ||
+          (unwrapped.documentMessage ? (mediaType = "document", "[documento]") : null) ||
+          (unwrapped.stickerMessage ? (mediaType = "sticker", "[figurinha]") : null) ||
+          (unwrapped.reactionMessage ? null : null) || // skip reactions silently
           "[mídia]";
+
+        // Skip pure key-distribution or reaction messages
+        if (msgKeys.length === 1 && (msgKeys[0] === "senderKeyDistributionMessage" || msgKeys[0] === "reactionMessage")) {
+          console.log(`[WA] ${connectionId} skip: utility message (${msgKeys[0]})`);
+          continue;
+        }
+
+        const waMessageId: string | undefined = msg.key?.id;
+        console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
 
         // Normalize JID: handle @lid (linked devices) and @s.whatsapp.net
         const phone = jid
@@ -200,24 +233,36 @@ class WhatsappManager extends EventEmitter {
             }).where(eq(ticketsTable.id, ticket!.id));
           }
 
-          // Save message
+          // Save message — skip if already saved (deduplication by waMessageId)
+          if (waMessageId) {
+            const [existing] = await db.select({ id: messagesTable.id })
+              .from(messagesTable)
+              .where(eq(messagesTable.waMessageId, waMessageId))
+              .limit(1);
+            if (existing) {
+              console.log(`[WA] ${connectionId} skip duplicate msg ${waMessageId}`);
+              continue;
+            }
+          }
+
           await db.insert(messagesTable).values({
-            ticketId: ticket.id,
+            ticketId: ticket!.id,
             body,
             fromMe: false,
             mediaType: mediaType || "chat",
             mediaUrl: mediaUrl || null,
+            waMessageId: waMessageId || null,
             read: false,
           });
 
-          this.emit("message", connectionId, ticket.id, body);
-          broadcast("ticket_message", { ticketId: ticket.id, body, fromMe: false, contactName: contact.name });
+          this.emit("message", connectionId, ticket!.id, body);
+          broadcast("ticket_message", { ticketId: ticket!.id, body, fromMe: false, contactName: contact.name });
           if (isNewTicket) {
-            broadcast("ticket_new", { ticketId: ticket.id, contactName: contact.name });
+            broadcast("ticket_new", { ticketId: ticket!.id, contactName: contact.name });
           }
 
           // ── Chatbot auto-response ────────────────────────────────────
-          if (ticket.status === "pending") {
+          if (ticket!.status === "pending") {
             try {
               const activeBots = await db.select().from(chatbotsTable).where(eq(chatbotsTable.isActive, true));
               const matchingBot = activeBots.find((bot) => {

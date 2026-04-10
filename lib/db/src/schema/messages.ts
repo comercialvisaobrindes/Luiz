@@ -15,6 +15,7 @@ export const messagesTable = pgTable("messages", {
   read: boolean("read").notNull().default(false),
   contactId: integer("contact_id").references(() => contactsTable.id),
   quotedMsgId: integer("quoted_msg_id"),
+  waMessageId: text("wa_message_id"), // WhatsApp message ID for deduplication
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
