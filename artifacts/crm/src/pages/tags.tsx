@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
-import { useListTags, useCreateTag, useDeleteTag } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCreateTag, useDeleteTag, listTags } from "@workspace/api-client-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Tag, Plus, Pencil, Trash2, X, Check, Search,
   MessageSquare, Briefcase, Hash, AlertTriangle,
@@ -216,10 +216,13 @@ export default function TagsPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
 
-  const { data: tagsData, isLoading } = useListTags() as any;
+  const { data: tagsData, isLoading } = useQuery({
+    queryKey: ["/api/tags"],
+    queryFn: () => listTags(),
+  });
   const allTags: TagRow[] = useMemo(() => {
-    const raw = tagsData?.tags || tagsData?.data || (Array.isArray(tagsData) ? tagsData : []);
-    return raw;
+    if (!tagsData) return [];
+    return Array.isArray(tagsData) ? (tagsData as any[]) : [];
   }, [tagsData]);
 
   const filtered = useMemo(() => {
