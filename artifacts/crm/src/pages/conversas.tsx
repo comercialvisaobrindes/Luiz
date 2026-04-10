@@ -473,7 +473,7 @@ export default function Conversas() {
 
         {/* Sub-tabs (only under ABERTAS): ATENDENDO / AGUARDANDO */}
         {mainTab === "abertas" && (
-          <div className="flex border-b border-white/8 bg-[#161820]">
+          <div className="flex border-b border-white/10 bg-[#111318]">
             <button
               onClick={() => handleSubTabChange("open")}
               className={cn(
