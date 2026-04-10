@@ -28,7 +28,7 @@ const NAV_ITEMS = [
   { href: "/chatbots", label: "Chatbots", icon: Bot },
   { href: "/crm", label: "CRM", icon: Briefcase },
   { href: "/contatos", label: "Contatos", icon: Users },
-  { href: "/tags", label: "Tags", icon: Tag, adminOnly: true },
+  { href: "/tags", label: "Tags", icon: Tag },
   { href: "/agenda", label: "Agenda", icon: Calendar },
   { href: "/canais", label: "Canais", icon: Radio },
   { href: "/webhooks", label: "Webhooks", icon: Webhook },
