@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useListTickets, useListMessages, useSendMessage, useCloseTicket, getListMessagesQueryKey, getListTicketsQueryKey } from "@workspace/api-client-react";
+import { useListTickets, useListMessages, useSendMessage, useCloseTicket, getListMessagesQueryKey, getListTicketsQueryKey, useListQuickReplies } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, MessageSquare, Send, Paperclip, Phone, ShoppingCart, Upload, ArrowLeftRight, X, Plus, Smile, ChevronRight, Calendar, FileText, Tag } from "lucide-react";
+import { Search, MessageSquare, Send, Paperclip, Phone, ShoppingCart, Upload, ArrowLeftRight, X, Plus, Smile, ChevronRight, Calendar, FileText, Tag, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Tab = "todos" | "nao-lidas" | "grupos";
@@ -91,7 +91,18 @@ export default function Conversas() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [showInfo, setShowInfo] = useState(false);
+  const [showQuickReplies, setShowQuickReplies] = useState(false);
   const queryClient = useQueryClient();
+
+  const { data: quickRepliesData } = useListQuickReplies();
+  const allQuickReplies: any[] = (quickRepliesData as any) || [];
+  const acceptTicket = useAcceptTicket();
+
+  // Filter quick replies when typing /
+  const qrFilter = message.startsWith("/") ? message.slice(1).toLowerCase() : "";
+  const filteredQR = showQuickReplies
+    ? allQuickReplies.filter((r: any) => !qrFilter || r.shortcut.toLowerCase().includes(qrFilter) || r.message.toLowerCase().includes(qrFilter))
+    : [];
 
   const { data: ticketsData } = useListTickets({ pageNumber: "1", pageSize: "50" }, { query: { refetchInterval: 5000 } });
   const rawTickets = (ticketsData as any);
@@ -118,6 +129,17 @@ export default function Conversas() {
     await sendMsg.mutateAsync({ ticketId: selectedId, data: { body: message, fromMe: true, mediaUrl: "" } });
     queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
     setMessage("");
+    setShowQuickReplies(false);
+  };
+
+  const handleMessageChange = (v: string) => {
+    setMessage(v);
+    setShowQuickReplies(v.startsWith("/"));
+  };
+
+  const applyQuickReply = (msg: string) => {
+    setMessage(msg);
+    setShowQuickReplies(false);
   };
 
   const handleClose = async () => {
@@ -164,8 +186,15 @@ export default function Conversas() {
               const unread = ticket.unreadMessages > 0;
               return (
                 <button key={ticket.id} onClick={() => { setSelectedId(ticket.id); setShowInfo(false); }} className={cn("w-full flex items-start gap-3 px-3 py-3 border-b border-white/5 hover:bg-white/[0.03] transition-colors text-left", isSelected && "bg-white/5")}>
-                  <div className="h-9 w-9 rounded-full bg-[#22c55e] flex items-center justify-center text-black font-bold text-sm flex-shrink-0">
-                    {name.charAt(0).toUpperCase()}
+                  <div className="relative flex-shrink-0">
+                    <div className="h-9 w-9 rounded-full bg-[#22c55e] flex items-center justify-center text-black font-bold text-sm">
+                      {name.charAt(0).toUpperCase()}
+                    </div>
+                    {(ticket.whatsappId || ticket.contact?.channel === "whatsapp") && (
+                      <div className="absolute -bottom-0.5 -right-0.5 h-4 w-4 bg-[#25D366] rounded-full flex items-center justify-center">
+                        <span className="text-white text-[8px] font-bold">W</span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
@@ -234,15 +263,35 @@ export default function Conversas() {
 
             {/* Input */}
             <div className="p-3 border-t border-white/5">
+              {/* Quick replies dropdown */}
+              {showQuickReplies && filteredQR.length > 0 && (
+                <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl overflow-hidden shadow-xl">
+                  <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/5">
+                    <Zap className="h-3 w-3 text-[#22c55e]" />
+                    <span className="text-xs text-zinc-400">Respostas rápidas</span>
+                  </div>
+                  {filteredQR.slice(0, 6).map((r: any) => (
+                    <button key={r.id} onClick={() => applyQuickReply(r.message)} className="w-full flex items-start gap-3 px-3 py-2.5 hover:bg-white/5 transition-colors text-left">
+                      <span className="text-xs font-mono bg-[#22c55e]/10 text-[#22c55e] px-1.5 py-0.5 rounded flex-shrink-0">/{r.shortcut}</span>
+                      <span className="text-sm text-zinc-300 truncate">{r.message}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {showQuickReplies && allQuickReplies.length === 0 && (
+                <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-600">
+                  Nenhuma resposta rápida. Configure em Configurações → Mensagens Rápidas.
+                </div>
+              )}
               <div className="flex items-center gap-2 bg-[#1a1c1e] rounded-xl px-3 py-2 border border-white/5 focus-within:border-[#22c55e]/30 transition-colors">
                 <button className="text-zinc-500 hover:text-zinc-300 flex-shrink-0"><Smile className="h-5 w-5" /></button>
                 <button className="text-zinc-500 hover:text-zinc-300 flex-shrink-0"><Paperclip className="h-5 w-5" /></button>
                 <input
                   className="flex-1 bg-transparent text-sm text-zinc-200 placeholder:text-zinc-600 outline-none"
-                  placeholder="Digite uma mensagem (/ para atalhos)"
+                  placeholder="Digite uma mensagem ou / para atalhos"
                   value={message}
-                  onChange={e => setMessage(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && !e.shiftKey && handleSend()}
+                  onChange={e => handleMessageChange(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Escape") { setShowQuickReplies(false); } if (e.key === "Enter" && !e.shiftKey) { handleSend(); } }}
                 />
                 <button onClick={handleSend} disabled={!message.trim() || sendMsg.isPending} className="h-8 w-8 flex items-center justify-center bg-[#22c55e] rounded-full text-black hover:bg-[#16a34a] disabled:opacity-50 transition-colors flex-shrink-0">
                   <Send className="h-4 w-4" />
