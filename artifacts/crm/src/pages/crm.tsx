@@ -1,120 +1,341 @@
-import { useState } from "react";
-import { Plus, MoreVertical, Search, LayoutGrid } from "lucide-react";
+import { useState, useRef } from "react";
+import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Tag, GripVertical, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-type Deal = { id: number; title: string; value: number; contact: string };
-type Column = { id: string; title: string; deals: Deal[] };
+interface Deal {
+  id: number;
+  contactName: string;
+  phone: string;
+  email: string;
+  value: number;
+  origin: string;
+  tags: string[];
+  notes: string;
+  columnId: string;
+  createdAt: string;
+}
 
-const INITIAL_COLUMNS: Column[] = [
-  { id: "lead-novo", title: "Lead Novo", deals: [] },
-  { id: "qualificado", title: "Qualificado", deals: [] },
-  { id: "proposta", title: "Proposta", deals: [] },
-  { id: "negociacao", title: "Negociação", deals: [] },
-  { id: "fechado", title: "Fechado", deals: [] },
+interface Column {
+  id: string;
+  title: string;
+  color: string;
+}
+
+const COLORS = ["#a855f7", "#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#06b6d4", "#ec4899"];
+
+const INITIAL_COLS: Column[] = [
+  { id: "lead-novo", title: "Lead Novo", color: "#a855f7" },
+  { id: "qualificado", title: "Qualificado", color: "#22c55e" },
+  { id: "proposta", title: "Proposta", color: "#3b82f6" },
+  { id: "negociacao", title: "Negociação", color: "#f59e0b" },
+  { id: "fechado", title: "Fechado", color: "#22c55e" },
 ];
 
+const SAMPLE_DEALS: Deal[] = [
+  { id: 1, contactName: "Devconnectai", phone: "555199579150", email: "", value: 0, origin: "WhatsApp", tags: [], notes: "", columnId: "lead-novo", createdAt: "2026-04-09T21:12:15Z" },
+];
+
+function timeSince(date: string) {
+  const diff = Date.now() - new Date(date).getTime();
+  const d = Math.floor(diff / 86400000);
+  if (d === 0) return "0d";
+  return `${d}d`;
+}
+
+interface DealModalProps { deal: Deal; columns: Column[]; onClose: () => void; onUpdate: (d: Deal) => void; onDelete: (id: number) => void; }
+
+function DealModal({ deal, columns, onClose, onUpdate, onDelete }: DealModalProps) {
+  const [tab, setTab] = useState<"info" | "agendamentos" | "anotacoes" | "historico">("info");
+  const [editValue, setEditValue] = useState(false);
+  const [value, setValue] = useState(deal.value);
+  const [notes, setNotes] = useState(deal.notes);
+  const [newTag, setNewTag] = useState("");
+  const [tags, setTags] = useState(deal.tags);
+  const col = columns.find(c => c.id === deal.columnId);
+
+  const handleSaveValue = () => { onUpdate({ ...deal, value, notes, tags }); setEditValue(false); };
+  const addTag = () => { if (newTag.trim()) { const t = [...tags, newTag.trim()]; setTags(t); onUpdate({ ...deal, tags: t }); setNewTag(""); } };
+
+  const handleMoveColumn = (colId: string) => { onUpdate({ ...deal, columnId: colId }); onClose(); };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[540px] max-h-[85vh] overflow-auto shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between p-5 border-b border-white/5">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-lg">
+              {deal.contactName.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <div className="font-bold text-white text-base">{deal.contactName}</div>
+              <div className="text-xs text-zinc-500">{col?.title || "—"}</div>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-zinc-400 hover:text-white mt-1"><X className="h-5 w-5" /></button>
+        </div>
+
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-white/5 overflow-x-auto">
+          {[
+            { icon: MessageSquare, label: "Conversa", cls: "border-[#22c55e] text-[#22c55e]" },
+            { icon: Phone, label: "Ligar", cls: "border-white/10 text-zinc-300 hover:border-[#22c55e]/40" },
+            { icon: Mail, label: "Email", cls: "border-white/10 text-zinc-300 hover:border-[#22c55e]/40" },
+            { icon: ArrowRight, label: "Contatos", cls: "border-white/10 text-zinc-300 hover:border-[#22c55e]/40" },
+          ].map(({ icon: Icon, label, cls }) => (
+            <button key={label} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors flex-shrink-0 ${cls}`}>
+              <Icon className="h-3.5 w-3.5" /> {label}
+            </button>
+          ))}
+          <div className="relative ml-auto flex-shrink-0">
+            <select className="bg-[#111214] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-zinc-300 outline-none pr-6 appearance-none" onChange={(e) => e.target.value && handleMoveColumn(e.target.value)} defaultValue="">
+              <option value="" disabled>→ Mover</option>
+              {columns.filter(c => c.id !== deal.columnId).map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex gap-0 px-5 pt-3 border-b border-white/5">
+          {(["info", "agendamentos", "anotacoes", "historico"] as const).map((t) => {
+            const labels = { info: "Informações", agendamentos: "Agendamentos", anotacoes: "Anotações", historico: "Histórico" };
+            return (
+              <button key={t} onClick={() => setTab(t)} className={cn("text-xs px-4 py-2.5 font-medium transition-colors border-b-2", tab === t ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-400 hover:text-white")}>
+                {labels[t]}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="p-5">
+          {tab === "info" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs text-zinc-500 mb-1">Telefone</div>
+                  <div className="text-sm text-white font-medium">{deal.phone || "—"}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-zinc-500 mb-1">Email</div>
+                  <div className="text-sm text-white">{deal.email || "—"}</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs text-zinc-500 mb-1">Valor</div>
+                  {editValue ? (
+                    <div className="flex items-center gap-2">
+                      <input type="number" className="bg-[#111214] border border-[#22c55e]/40 rounded px-2 py-1 text-sm text-white w-28 outline-none" value={value} onChange={(e) => setValue(Number(e.target.value))} autoFocus />
+                      <button onClick={handleSaveValue} className="text-[#22c55e]"><Check className="h-4 w-4" /></button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-sm text-white font-medium">
+                      R$ {value.toFixed(2).replace(".", ",")}
+                      <button onClick={() => setEditValue(true)} className="text-zinc-600 hover:text-zinc-300"><Pencil className="h-3 w-3" /></button>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs text-zinc-500 mb-1">Tempo no funil</div>
+                  <div className="text-sm text-white font-medium">{timeSince(deal.createdAt)}</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs text-zinc-500 mb-1">Origem</div>
+                  <div className="text-sm text-white">{deal.origin}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-zinc-500 mb-1">Criado em</div>
+                  <div className="text-sm text-white">{new Date(deal.createdAt).toLocaleString("pt-BR")}</div>
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-zinc-500 mb-2">Tags</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {tags.map((tag) => (
+                    <span key={tag} className="flex items-center gap-1 text-xs px-2 py-0.5 bg-[#22c55e]/10 text-[#22c55e] rounded-full">
+                      {tag}
+                      <button onClick={() => { const t = tags.filter(t => t !== tag); setTags(t); onUpdate({ ...deal, tags: t }); }} className="hover:text-red-400 ml-0.5"><X className="h-2.5 w-2.5" /></button>
+                    </span>
+                  ))}
+                  <div className="flex items-center gap-1">
+                    <input className="bg-transparent border border-dashed border-zinc-600 rounded-full px-2 py-0.5 text-xs text-zinc-400 w-20 outline-none placeholder:text-zinc-600" placeholder="+ Tag" value={newTag} onChange={(e) => setNewTag(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addTag()} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          {tab === "anotacoes" && (
+            <div>
+              <textarea className="w-full bg-[#111214] border border-white/5 rounded-xl px-3 py-3 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 resize-none h-40" placeholder="Adicione anotações sobre este negócio..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <button onClick={() => onUpdate({ ...deal, notes })} className="mt-2 px-4 py-2 bg-[#22c55e] text-black text-xs font-medium rounded-lg hover:bg-[#16a34a] transition-colors">Salvar</button>
+            </div>
+          )}
+          {tab === "agendamentos" && (
+            <div className="flex items-center justify-center h-24 text-sm text-zinc-600">Nenhum agendamento para este negócio</div>
+          )}
+          {tab === "historico" && (
+            <div className="space-y-2">
+              <div className="flex items-start gap-2 text-xs text-zinc-500">
+                <div className="h-1.5 w-1.5 rounded-full bg-[#22c55e] mt-1.5 flex-shrink-0" />
+                Negócio criado em {new Date(deal.createdAt).toLocaleString("pt-BR")}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between px-5 py-4 border-t border-white/5">
+          <button onClick={() => { if (confirm("Excluir este negócio?")) { onDelete(deal.id); onClose(); } }} className="flex items-center gap-1.5 px-4 py-2 bg-red-500/10 text-red-400 text-sm font-medium rounded-lg hover:bg-red-500/20 transition-colors">
+            <Trash2 className="h-3.5 w-3.5" /> Excluir
+          </button>
+          <button onClick={onClose} className="px-4 py-2 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 transition-colors">Fechar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface AddDealFormProps { colId: string; onSave: (d: Omit<Deal, "id" | "createdAt" | "columnId">) => void; onClose: () => void; }
+function AddDealForm({ colId, onSave, onClose }: AddDealFormProps) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [value, setValue] = useState("");
+  return (
+    <div className="bg-[#0d0f10] rounded-lg border border-[#22c55e]/30 p-3 m-2 space-y-2">
+      <input autoFocus className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Nome do contato" value={name} onChange={e => setName(e.target.value)} />
+      <input className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none" placeholder="Telefone" value={phone} onChange={e => setPhone(e.target.value)} />
+      <input type="number" className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none" placeholder="Valor R$" value={value} onChange={e => setValue(e.target.value)} />
+      <div className="flex gap-1.5">
+        <button onClick={() => { if (name.trim()) onSave({ contactName: name, phone, email: "", value: Number(value) || 0, origin: "Manual", tags: [], notes: "", columnId: colId }); onClose(); }} className="flex-1 py-1.5 bg-[#22c55e] text-black text-xs font-medium rounded hover:bg-[#16a34a] transition-colors">Adicionar</button>
+        <button onClick={onClose} className="px-3 py-1.5 bg-zinc-800 text-zinc-400 text-xs rounded hover:bg-zinc-700 transition-colors">✕</button>
+      </div>
+    </div>
+  );
+}
+
 export default function Crm() {
-  const [columns, setColumns] = useState<Column[]>(INITIAL_COLUMNS);
+  const [columns, setColumns] = useState<Column[]>(INITIAL_COLS);
+  const [deals, setDeals] = useState<Deal[]>(SAMPLE_DEALS);
   const [search, setSearch] = useState("");
+  const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
+  const [addingToCol, setAddingToCol] = useState<string | null>(null);
+  const [editingColId, setEditingColId] = useState<string | null>(null);
+  const [editingColTitle, setEditingColTitle] = useState("");
+  const [showAddCol, setShowAddCol] = useState(false);
+  const [newColTitle, setNewColTitle] = useState("");
 
-  const totalValue = columns.flatMap((c) => c.deals).reduce((sum, d) => sum + d.value, 0);
-  const totalDeals = columns.flatMap((c) => c.deals).length;
-
-  const addDeal = (colId: string) => {
-    const title = prompt("Nome do negócio:");
-    if (!title) return;
-    const valueStr = prompt("Valor (R$):", "0");
-    const value = parseFloat(valueStr || "0");
-    const contact = prompt("Contato:", "") || "";
-    setColumns((prev) =>
-      prev.map((col) =>
-        col.id === colId
-          ? { ...col, deals: [...col.deals, { id: Date.now(), title, value, contact }] }
-          : col
-      )
-    );
+  const addDeal = (colId: string, data: Omit<Deal, "id" | "createdAt" | "columnId">) => {
+    setDeals(prev => [...prev, { ...data, id: Date.now(), createdAt: new Date().toISOString(), columnId: colId }]);
   };
+
+  const updateDeal = (d: Deal) => { setDeals(prev => prev.map(x => x.id === d.id ? d : x)); if (selectedDeal?.id === d.id) setSelectedDeal(d); };
+  const deleteDeal = (id: number) => setDeals(prev => prev.filter(d => d.id !== id));
+  const addColumn = () => { if (!newColTitle.trim()) return; setColumns(prev => [...prev, { id: `col-${Date.now()}`, title: newColTitle.trim(), color: COLORS[prev.length % COLORS.length] }]); setNewColTitle(""); setShowAddCol(false); };
+  const deleteColumn = (id: string) => { if (!confirm("Remover esta coluna e todos os negócios?")) return; setColumns(c => c.filter(c => c.id !== id)); setDeals(d => d.filter(d => d.columnId !== id)); };
+  const saveColTitle = (id: string) => { setColumns(c => c.map(col => col.id === id ? { ...col, title: editingColTitle } : col)); setEditingColId(null); };
+  const totalValue = deals.reduce((s, d) => s + d.value, 0);
 
   return (
     <div className="flex flex-col h-full bg-[#0d0f10]">
-      <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
-        <div className="flex items-center gap-3">
-          <LayoutGrid className="h-5 w-5 text-zinc-400" />
-          <h1 className="font-bold text-white text-base">Pipeline</h1>
+      <div className="flex items-center justify-between px-5 py-3 border-b border-white/5">
+        <div className="flex items-center gap-2.5">
+          <h1 className="font-bold text-white text-lg">Pipeline</h1>
+          <button className="text-zinc-500 hover:text-white"><LayoutGrid className="h-4 w-4" /></button>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
-            <input
-              className="bg-[#1a1c1e] border border-white/5 rounded-lg pl-8 pr-3 py-1.5 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none w-52"
-              placeholder="Buscar..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <input className="bg-[#1a1c1e] border border-white/5 rounded-lg pl-8 pr-3 py-1.5 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none w-44" placeholder="Buscar..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
+          <button onClick={() => setShowAddCol(true)} className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-[#1a1c1e] border border-white/5 text-zinc-300 rounded-lg hover:text-white transition-colors">
+            <Plus className="h-3.5 w-3.5" /> Coluna
+          </button>
         </div>
       </div>
 
       <div className="flex-1 overflow-x-auto p-4">
-        <div className="flex gap-3 h-full min-w-max">
+        <div className="flex gap-3 h-full min-w-max pb-2">
           {columns.map((col) => {
-            const colTotal = col.deals.reduce((s, d) => s + d.value, 0);
-            const filtered = col.deals.filter(
-              (d) => !search || d.title.toLowerCase().includes(search.toLowerCase()) || d.contact.toLowerCase().includes(search.toLowerCase())
-            );
+            const colDeals = deals.filter(d => d.columnId === col.id && (!search || d.contactName.toLowerCase().includes(search.toLowerCase()) || d.phone.includes(search)));
+            const colTotal = colDeals.reduce((s, d) => s + d.value, 0);
             return (
-              <div key={col.id} className="w-[260px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0">
-                <div className="flex items-center justify-between px-3 py-3 border-b border-white/5">
-                  <div>
-                    <span className="text-sm font-semibold text-white">{col.title}</span>
-                    <div className="text-xs text-zinc-500 mt-0.5">
-                      Total: R$ {colTotal.toFixed(2).replace(".", ",")} · {filtered.length} negócio{filtered.length !== 1 ? "s" : ""}
-                    </div>
+              <div key={col.id} className="w-[250px] flex flex-col bg-[#1a1c1e] rounded-xl border-t-2 border-t-[var(--col-color)] border border-white/5 flex-shrink-0" style={{ "--col-color": col.color } as any}>
+                <div className="flex items-center justify-between px-3 py-2.5">
+                  <div className="flex-1 min-w-0">
+                    {editingColId === col.id ? (
+                      <input autoFocus className="bg-[#111214] border border-[#22c55e]/40 rounded px-2 py-0.5 text-sm text-white w-full outline-none" value={editingColTitle} onChange={e => setEditingColTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") saveColTitle(col.id); if (e.key === "Escape") setEditingColId(null); }} onBlur={() => saveColTitle(col.id)} />
+                    ) : (
+                      <div className="text-sm font-semibold text-white truncate">{col.title}</div>
+                    )}
+                    <div className="text-xs text-zinc-500 mt-0.5">Total: R$ {colTotal.toFixed(2).replace(".", ",")} · {colDeals.length} negócio{colDeals.length !== 1 ? "s" : ""}</div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => addDeal(col.id)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors">
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                    <button className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors">
-                      <MoreVertical className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-2 space-y-2 min-h-[200px]">
-                  {filtered.length === 0 ? (
-                    <div className="flex items-center justify-center h-20 text-xs text-zinc-600 border border-dashed border-white/10 rounded-lg">
-                      Arraste negócios aqui
-                    </div>
-                  ) : (
-                    filtered.map((deal) => (
-                      <div key={deal.id} className="bg-[#111214] rounded-lg p-3 border border-white/5 cursor-pointer hover:border-[#22c55e]/30 transition-colors">
-                        <div className="text-sm font-medium text-white mb-1">{deal.title}</div>
-                        {deal.contact && <div className="text-xs text-zinc-500 mb-2">{deal.contact}</div>}
-                        <div className="text-xs font-semibold text-[#22c55e]">
-                          R$ {deal.value.toFixed(2).replace(".", ",")}
-                        </div>
+                  <div className="flex items-center gap-0.5 flex-shrink-0">
+                    <button onClick={() => setAddingToCol(col.id)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"><Plus className="h-3.5 w-3.5" /></button>
+                    <div className="relative group">
+                      <button className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"><MoreVertical className="h-3.5 w-3.5" /></button>
+                      <div className="absolute right-0 top-7 bg-[#111214] border border-white/10 rounded-lg shadow-xl z-10 hidden group-hover:block min-w-[130px]">
+                        <button onClick={() => { setEditingColId(col.id); setEditingColTitle(col.title); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-white/5"><Pencil className="h-3 w-3" /> Renomear</button>
+                        <button onClick={() => deleteColumn(col.id)} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-400 hover:bg-white/5"><Trash2 className="h-3 w-3" /> Excluir</button>
                       </div>
-                    ))
-                  )}
+                    </div>
+                  </div>
                 </div>
 
-                <button
-                  onClick={() => addDeal(col.id)}
-                  className="flex items-center gap-2 px-3 py-2.5 text-xs text-zinc-500 hover:text-[#22c55e] border-t border-white/5 transition-colors w-full"
-                >
+                <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[160px]">
+                  {addingToCol === col.id && (
+                    <AddDealForm colId={col.id} onSave={(d) => addDeal(col.id, d)} onClose={() => setAddingToCol(null)} />
+                  )}
+                  {colDeals.length === 0 && addingToCol !== col.id && (
+                    <div className="flex items-center justify-center h-16 text-xs text-zinc-600 border border-dashed border-white/5 rounded-lg mx-0.5">Vazio</div>
+                  )}
+                  {colDeals.map((deal) => (
+                    <button key={deal.id} onClick={() => setSelectedDeal(deal)} className="w-full bg-[#111214] rounded-lg p-3 border border-white/5 hover:border-[var(--col-color)]/40 transition-colors text-left" style={{ "--col-color": col.color } as any}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="h-6 w-6 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-xs flex-shrink-0">{deal.contactName.charAt(0).toUpperCase()}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-semibold text-white truncate">{deal.contactName}</div>
+                          {deal.phone && <div className="text-[11px] text-zinc-500 truncate">{deal.phone}</div>}
+                        </div>
+                        <span className="text-[11px] text-zinc-500 flex-shrink-0">{timeSince(deal.createdAt)}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <button onClick={e => e.stopPropagation()} className="text-zinc-600 hover:text-[#22c55e] transition-colors"><MessageSquare className="h-3 w-3" /></button>
+                          <button onClick={e => e.stopPropagation()} className="text-zinc-600 hover:text-[#22c55e] transition-colors"><Phone className="h-3 w-3" /></button>
+                          <button onClick={e => e.stopPropagation()} className="text-zinc-600 hover:text-[#22c55e] transition-colors"><Mail className="h-3 w-3" /></button>
+                        </div>
+                        {deal.value > 0 && <span className="text-xs font-semibold text-[#22c55e]">R$ {deal.value.toFixed(2).replace(".", ",")}</span>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <button onClick={() => setAddingToCol(col.id)} className="flex items-center gap-1.5 px-3 py-2.5 text-xs text-zinc-500 hover:text-[#22c55e] border-t border-white/5 transition-colors w-full">
                   <Plus className="h-3.5 w-3.5" /> Adicionar negócio
                 </button>
               </div>
             );
           })}
+
+          {showAddCol && (
+            <div className="w-[200px] flex-shrink-0 bg-[#1a1c1e] rounded-xl border border-[#22c55e]/30 p-3 h-fit">
+              <input autoFocus className="w-full bg-[#111214] border border-white/5 rounded px-2 py-1.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 mb-2" placeholder="Nome da coluna" value={newColTitle} onChange={e => setNewColTitle(e.target.value)} onKeyDown={e => e.key === "Enter" && addColumn()} />
+              <div className="flex gap-1.5">
+                <button onClick={addColumn} className="flex-1 py-1.5 bg-[#22c55e] text-black text-xs font-medium rounded hover:bg-[#16a34a] transition-colors">Adicionar</button>
+                <button onClick={() => setShowAddCol(false)} className="px-3 py-1.5 bg-zinc-800 text-zinc-400 text-xs rounded">✕</button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="px-6 py-2 border-t border-white/5 flex gap-4 text-xs text-zinc-500">
-        <span>{totalDeals} negócios no total</span>
+      <div className="px-5 py-2 border-t border-white/5 flex gap-4 text-xs text-zinc-500">
+        <span>{deals.length} negócios · {columns.length} colunas</span>
         <span>·</span>
         <span>R$ {totalValue.toFixed(2).replace(".", ",")} em pipeline</span>
       </div>
+
+      {selectedDeal && (
+        <DealModal deal={selectedDeal} columns={columns} onClose={() => setSelectedDeal(null)} onUpdate={updateDeal} onDelete={deleteDeal} />
+      )}
     </div>
   );
 }
