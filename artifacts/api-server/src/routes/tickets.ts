@@ -192,4 +192,12 @@ router.patch("/tickets/:id/accept", authMiddleware, async (req, res): Promise<vo
   res.json(result);
 });
 
+router.patch("/tickets/:id/mark-unread", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, id));
+  if (!ticket) { res.status(404).json({ error: "Ticket não encontrado" }); return; }
+  await db.update(ticketsTable).set({ unreadMessages: 1 }).where(eq(ticketsTable.id, id));
+  res.json({ success: true });
+});
+
 export default router;

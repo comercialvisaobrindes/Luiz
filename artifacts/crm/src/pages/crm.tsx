@@ -1,5 +1,6 @@
-import { useState, useRef } from "react";
-import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Tag, GripVertical, Check } from "lucide-react";
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Check, GripVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Deal {
@@ -38,13 +39,13 @@ const SAMPLE_DEALS: Deal[] = [
 function timeSince(date: string) {
   const diff = Date.now() - new Date(date).getTime();
   const d = Math.floor(diff / 86400000);
-  if (d === 0) return "0d";
+  if (d === 0) return "hoje";
   return `${d}d`;
 }
 
-interface DealModalProps { deal: Deal; columns: Column[]; onClose: () => void; onUpdate: (d: Deal) => void; onDelete: (id: number) => void; }
+interface DealModalProps { deal: Deal; columns: Column[]; onClose: () => void; onUpdate: (d: Deal) => void; onDelete: (id: number) => void; onNavigateToConversas: (phone: string) => void; }
 
-function DealModal({ deal, columns, onClose, onUpdate, onDelete }: DealModalProps) {
+function DealModal({ deal, columns, onClose, onUpdate, onDelete, onNavigateToConversas }: DealModalProps) {
   const [tab, setTab] = useState<"info" | "agendamentos" | "anotacoes" | "historico">("info");
   const [editValue, setEditValue] = useState(false);
   const [value, setValue] = useState(deal.value);
@@ -55,7 +56,6 @@ function DealModal({ deal, columns, onClose, onUpdate, onDelete }: DealModalProp
 
   const handleSaveValue = () => { onUpdate({ ...deal, value, notes, tags }); setEditValue(false); };
   const addTag = () => { if (newTag.trim()) { const t = [...tags, newTag.trim()]; setTags(t); onUpdate({ ...deal, tags: t }); setNewTag(""); } };
-
   const handleMoveColumn = (colId: string) => { onUpdate({ ...deal, columnId: colId }); onClose(); };
 
   return (
@@ -75,19 +75,22 @@ function DealModal({ deal, columns, onClose, onUpdate, onDelete }: DealModalProp
         </div>
 
         <div className="flex items-center gap-2 px-5 py-3 border-b border-white/5 overflow-x-auto">
-          {[
-            { icon: MessageSquare, label: "Conversa", cls: "border-[#22c55e] text-[#22c55e]" },
-            { icon: Phone, label: "Ligar", cls: "border-white/10 text-zinc-300 hover:border-[#22c55e]/40" },
-            { icon: Mail, label: "Email", cls: "border-white/10 text-zinc-300 hover:border-[#22c55e]/40" },
-            { icon: ArrowRight, label: "Contatos", cls: "border-white/10 text-zinc-300 hover:border-[#22c55e]/40" },
-          ].map(({ icon: Icon, label, cls }) => (
-            <button key={label} className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors flex-shrink-0 ${cls}`}>
-              <Icon className="h-3.5 w-3.5" /> {label}
-            </button>
-          ))}
+          <button onClick={() => { onNavigateToConversas(deal.phone); onClose(); }} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e]/10 transition-colors flex-shrink-0">
+            <MessageSquare className="h-3.5 w-3.5" /> Conversa
+          </button>
+          {deal.phone && (
+            <a href={`tel:${deal.phone}`} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-white/10 text-zinc-300 hover:border-[#22c55e]/40 hover:text-white transition-colors flex-shrink-0">
+              <Phone className="h-3.5 w-3.5" /> Ligar
+            </a>
+          )}
+          {deal.email && (
+            <a href={`mailto:${deal.email}`} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-white/10 text-zinc-300 hover:border-[#22c55e]/40 hover:text-white transition-colors flex-shrink-0">
+              <Mail className="h-3.5 w-3.5" /> Email
+            </a>
+          )}
           <div className="relative ml-auto flex-shrink-0">
             <select className="bg-[#111214] border border-white/10 rounded-lg px-2 py-1.5 text-xs text-zinc-300 outline-none pr-6 appearance-none" onChange={(e) => e.target.value && handleMoveColumn(e.target.value)} defaultValue="">
-              <option value="" disabled>→ Mover</option>
+              <option value="" disabled>→ Mover para</option>
               {columns.filter(c => c.id !== deal.columnId).map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           </div>
@@ -110,7 +113,10 @@ function DealModal({ deal, columns, onClose, onUpdate, onDelete }: DealModalProp
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <div className="text-xs text-zinc-500 mb-1">Telefone</div>
-                  <div className="text-sm text-white font-medium">{deal.phone || "—"}</div>
+                  <div className="flex items-center gap-2">
+                    <div className="text-sm text-white font-medium">{deal.phone || "—"}</div>
+                    {deal.phone && <a href={`tel:${deal.phone}`} className="text-[#22c55e] hover:opacity-80"><Phone className="h-3.5 w-3.5" /></a>}
+                  </div>
                 </div>
                 <div>
                   <div className="text-xs text-zinc-500 mb-1">Email</div>
@@ -156,16 +162,14 @@ function DealModal({ deal, columns, onClose, onUpdate, onDelete }: DealModalProp
                       <button onClick={() => { const t = tags.filter(t => t !== tag); setTags(t); onUpdate({ ...deal, tags: t }); }} className="hover:text-red-400 ml-0.5"><X className="h-2.5 w-2.5" /></button>
                     </span>
                   ))}
-                  <div className="flex items-center gap-1">
-                    <input className="bg-transparent border border-dashed border-zinc-600 rounded-full px-2 py-0.5 text-xs text-zinc-400 w-20 outline-none placeholder:text-zinc-600" placeholder="+ Tag" value={newTag} onChange={(e) => setNewTag(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addTag()} />
-                  </div>
+                  <input className="bg-transparent border border-dashed border-zinc-600 rounded-full px-2 py-0.5 text-xs text-zinc-400 w-20 outline-none placeholder:text-zinc-600" placeholder="+ Tag" value={newTag} onChange={(e) => setNewTag(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addTag()} />
                 </div>
               </div>
             </div>
           )}
           {tab === "anotacoes" && (
             <div>
-              <textarea className="w-full bg-[#111214] border border-white/5 rounded-xl px-3 py-3 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 resize-none h-40" placeholder="Adicione anotações sobre este negócio..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <textarea className="w-full bg-[#111214] border border-white/5 rounded-xl px-3 py-3 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 resize-none h-40" placeholder="Adicione anotações..." value={notes} onChange={(e) => setNotes(e.target.value)} />
               <button onClick={() => onUpdate({ ...deal, notes })} className="mt-2 px-4 py-2 bg-[#22c55e] text-black text-xs font-medium rounded-lg hover:bg-[#16a34a] transition-colors">Salvar</button>
             </div>
           )}
@@ -199,7 +203,7 @@ function AddDealForm({ colId, onSave, onClose }: AddDealFormProps) {
   const [phone, setPhone] = useState("");
   const [value, setValue] = useState("");
   return (
-    <div className="bg-[#0d0f10] rounded-lg border border-[#22c55e]/30 p-3 m-2 space-y-2">
+    <div className="bg-[#0d0f10] rounded-lg border border-[#22c55e]/30 p-3 space-y-2">
       <input autoFocus className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Nome do contato" value={name} onChange={e => setName(e.target.value)} />
       <input className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none" placeholder="Telefone" value={phone} onChange={e => setPhone(e.target.value)} />
       <input type="number" className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none" placeholder="Valor R$" value={value} onChange={e => setValue(e.target.value)} />
@@ -221,6 +225,9 @@ export default function Crm() {
   const [editingColTitle, setEditingColTitle] = useState("");
   const [showAddCol, setShowAddCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState("");
+  const [draggingDealId, setDraggingDealId] = useState<number | null>(null);
+  const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+  const [, navigate] = useLocation();
 
   const addDeal = (colId: string, data: Omit<Deal, "id" | "createdAt" | "columnId">) => {
     setDeals(prev => [...prev, { ...data, id: Date.now(), createdAt: new Date().toISOString(), columnId: colId }]);
@@ -232,6 +239,23 @@ export default function Crm() {
   const deleteColumn = (id: string) => { if (!confirm("Remover esta coluna e todos os negócios?")) return; setColumns(c => c.filter(c => c.id !== id)); setDeals(d => d.filter(d => d.columnId !== id)); };
   const saveColTitle = (id: string) => { setColumns(c => c.map(col => col.id === id ? { ...col, title: editingColTitle } : col)); setEditingColId(null); };
   const totalValue = deals.reduce((s, d) => s + d.value, 0);
+
+  // Drag and drop
+  const handleDragStart = (dealId: number) => setDraggingDealId(dealId);
+  const handleDragEnd = () => { setDraggingDealId(null); setDragOverColId(null); };
+  const handleDragOver = (e: React.DragEvent, colId: string) => { e.preventDefault(); setDragOverColId(colId); };
+  const handleDrop = (e: React.DragEvent, colId: string) => {
+    e.preventDefault();
+    if (draggingDealId !== null) {
+      setDeals(prev => prev.map(d => d.id === draggingDealId ? { ...d, columnId: colId } : d));
+    }
+    setDraggingDealId(null);
+    setDragOverColId(null);
+  };
+
+  const handleNavigateToConversas = (phone: string) => {
+    navigate("/conversas");
+  };
 
   return (
     <div className="flex flex-col h-full bg-[#0d0f10]">
@@ -256,16 +280,31 @@ export default function Crm() {
           {columns.map((col) => {
             const colDeals = deals.filter(d => d.columnId === col.id && (!search || d.contactName.toLowerCase().includes(search.toLowerCase()) || d.phone.includes(search)));
             const colTotal = colDeals.reduce((s, d) => s + d.value, 0);
+            const isDragTarget = dragOverColId === col.id;
             return (
-              <div key={col.id} className="w-[250px] flex flex-col bg-[#1a1c1e] rounded-xl border-t-2 border-t-[var(--col-color)] border border-white/5 flex-shrink-0" style={{ "--col-color": col.color } as any}>
+              <div
+                key={col.id}
+                className={cn(
+                  "w-[260px] flex flex-col bg-[#1a1c1e] rounded-xl border-t-2 border border-white/5 flex-shrink-0 transition-colors",
+                  isDragTarget && "border-[#22c55e]/40 bg-[#1a1c1e]"
+                )}
+                style={{ borderTopColor: col.color } as any}
+                onDragOver={(e) => handleDragOver(e, col.id)}
+                onDrop={(e) => handleDrop(e, col.id)}
+                onDragLeave={() => setDragOverColId(null)}
+              >
                 <div className="flex items-center justify-between px-3 py-2.5">
                   <div className="flex-1 min-w-0">
                     {editingColId === col.id ? (
                       <input autoFocus className="bg-[#111214] border border-[#22c55e]/40 rounded px-2 py-0.5 text-sm text-white w-full outline-none" value={editingColTitle} onChange={e => setEditingColTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") saveColTitle(col.id); if (e.key === "Escape") setEditingColId(null); }} onBlur={() => saveColTitle(col.id)} />
                     ) : (
-                      <div className="text-sm font-semibold text-white truncate">{col.title}</div>
+                      <div className="flex items-center gap-1.5">
+                        <div className="h-2 w-2 rounded-full flex-shrink-0" style={{ backgroundColor: col.color }} />
+                        <div className="text-sm font-semibold text-white truncate">{col.title}</div>
+                        <span className="text-xs text-zinc-600 flex-shrink-0">({colDeals.length})</span>
+                      </div>
                     )}
-                    <div className="text-xs text-zinc-500 mt-0.5">Total: R$ {colTotal.toFixed(2).replace(".", ",")} · {colDeals.length} negócio{colDeals.length !== 1 ? "s" : ""}</div>
+                    {colTotal > 0 && <div className="text-xs text-zinc-500 mt-0.5 pl-3.5">R$ {colTotal.toFixed(2).replace(".", ",")}</div>}
                   </div>
                   <div className="flex items-center gap-0.5 flex-shrink-0">
                     <button onClick={() => setAddingToCol(col.id)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"><Plus className="h-3.5 w-3.5" /></button>
@@ -279,28 +318,66 @@ export default function Crm() {
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[160px]">
+                <div className={cn("flex-1 overflow-y-auto px-2 pb-2 space-y-2 min-h-[160px] transition-colors rounded-b-xl", isDragTarget && "bg-[#22c55e]/5")}>
                   {addingToCol === col.id && (
                     <AddDealForm colId={col.id} onSave={(d) => addDeal(col.id, d)} onClose={() => setAddingToCol(null)} />
                   )}
                   {colDeals.length === 0 && addingToCol !== col.id && (
-                    <div className="flex items-center justify-center h-16 text-xs text-zinc-600 border border-dashed border-white/5 rounded-lg mx-0.5">Vazio</div>
+                    <div className={cn("flex items-center justify-center h-16 text-xs text-zinc-600 border border-dashed border-white/5 rounded-lg mx-0.5 transition-colors", isDragTarget && "border-[#22c55e]/30 text-[#22c55e]/50")}>
+                      {isDragTarget ? "Soltar aqui" : "Vazio"}
+                    </div>
                   )}
                   {colDeals.map((deal) => (
-                    <div key={deal.id} onClick={() => setSelectedDeal(deal)} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setSelectedDeal(deal)} className="w-full bg-[#111214] rounded-lg p-3 border border-white/5 hover:border-[var(--col-color)]/40 transition-colors text-left cursor-pointer" style={{ "--col-color": col.color } as any}>
+                    <div
+                      key={deal.id}
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; handleDragStart(deal.id); }}
+                      onDragEnd={handleDragEnd}
+                      onClick={() => setSelectedDeal(deal)}
+                      className={cn(
+                        "w-full bg-[#111214] rounded-lg p-3 border border-white/5 hover:border-[var(--col-color)]/40 transition-all text-left cursor-pointer select-none",
+                        draggingDealId === deal.id && "opacity-50 scale-95"
+                      )}
+                      style={{ "--col-color": col.color } as any}
+                    >
                       <div className="flex items-center gap-2 mb-2">
+                        <GripVertical className="h-3 w-3 text-zinc-700 flex-shrink-0 cursor-grab" />
                         <div className="h-6 w-6 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-xs flex-shrink-0">{deal.contactName.charAt(0).toUpperCase()}</div>
                         <div className="flex-1 min-w-0">
                           <div className="text-xs font-semibold text-white truncate">{deal.contactName}</div>
                           {deal.phone && <div className="text-[11px] text-zinc-500 truncate">{deal.phone}</div>}
                         </div>
-                        <span className="text-[11px] text-zinc-500 flex-shrink-0">{timeSince(deal.createdAt)}</span>
+                        <span className="text-[10px] text-zinc-600 flex-shrink-0">{timeSince(deal.createdAt)}</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <button onClick={e => e.stopPropagation()} className="text-zinc-600 hover:text-[#22c55e] transition-colors"><MessageSquare className="h-3 w-3" /></button>
-                          <button onClick={e => e.stopPropagation()} className="text-zinc-600 hover:text-[#22c55e] transition-colors"><Phone className="h-3 w-3" /></button>
-                          <button onClick={e => e.stopPropagation()} className="text-zinc-600 hover:text-[#22c55e] transition-colors"><Mail className="h-3 w-3" /></button>
+                          <button
+                            onClick={e => { e.stopPropagation(); handleNavigateToConversas(deal.phone); }}
+                            title="Abrir conversa"
+                            className="text-zinc-600 hover:text-[#22c55e] transition-colors"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                          </button>
+                          {deal.phone && (
+                            <a
+                              href={`tel:${deal.phone}`}
+                              onClick={e => e.stopPropagation()}
+                              title="Ligar"
+                              className="text-zinc-600 hover:text-[#22c55e] transition-colors"
+                            >
+                              <Phone className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                          {deal.email && (
+                            <a
+                              href={`mailto:${deal.email}`}
+                              onClick={e => e.stopPropagation()}
+                              title="Enviar e-mail"
+                              className="text-zinc-600 hover:text-[#22c55e] transition-colors"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                            </a>
+                          )}
                         </div>
                         {deal.value > 0 && <span className="text-xs font-semibold text-[#22c55e]">R$ {deal.value.toFixed(2).replace(".", ",")}</span>}
                       </div>
@@ -331,10 +408,11 @@ export default function Crm() {
         <span>{deals.length} negócios · {columns.length} colunas</span>
         <span>·</span>
         <span>R$ {totalValue.toFixed(2).replace(".", ",")} em pipeline</span>
+        {draggingDealId !== null && <span className="text-[#22c55e]">Arraste para outra coluna</span>}
       </div>
 
       {selectedDeal && (
-        <DealModal deal={selectedDeal} columns={columns} onClose={() => setSelectedDeal(null)} onUpdate={updateDeal} onDelete={deleteDeal} />
+        <DealModal deal={selectedDeal} columns={columns} onClose={() => setSelectedDeal(null)} onUpdate={updateDeal} onDelete={deleteDeal} onNavigateToConversas={handleNavigateToConversas} />
       )}
     </div>
   );

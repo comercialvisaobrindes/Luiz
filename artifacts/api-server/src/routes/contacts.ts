@@ -89,6 +89,29 @@ router.patch("/contacts/:id", authMiddleware, async (req, res): Promise<void> =>
   res.json(result);
 });
 
+router.get("/contacts/:id/profile-picture", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id));
+  if (!contact) { res.status(404).end(); return; }
+
+  // Try profilePicUrl from extraInfo
+  const extra = contact.extraInfo as any;
+  const picUrl = extra?.profilePicUrl || extra?.profilePic;
+  if (picUrl) {
+    try {
+      const resp = await fetch(picUrl);
+      if (resp.ok) {
+        const buf = await resp.arrayBuffer();
+        const ct = resp.headers.get("content-type") || "image/jpeg";
+        res.set("Content-Type", ct).set("Cache-Control", "max-age=3600").send(Buffer.from(buf));
+        return;
+      }
+    } catch { /* fall through */ }
+  }
+  res.status(404).end();
+});
+
 router.delete("/contacts/:id", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);

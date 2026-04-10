@@ -202,26 +202,72 @@
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after, .border.active-elevate:not(.no-active-interaction-elevate)::after, .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after, .border.active-elevate-2:not(.no-active-interaction-elevate)::after, .border.hover-elevate:not(.no-hover-interaction-elevate)::after { inset: -1px; }
 }
 
-/* ─── Theme: Dark (default) ──────────────────────────────────── */
-:root, html.theme-dark {
-  --sidebar-bg: #111214;
-  --page-bg: #0d0f10;
-  --card-bg: #1a1c1e;
-}
+/* ─── Sidebar base ───────────────────────────────────────────── */
+.sidebar-bg { background-color: var(--sidebar-bg, #111214); }
 
-/* ─── Theme: Classic ─────────────────────────────────────────── */
+/* ─── Theme: Dark ────────────────────────────────────────────── */
+:root, html.theme-dark {
+  --sidebar-bg: #141618;
+  --page-bg: #0d0f10;
+  --card-bg: #1e2023;
+  --card-inner: #161819;
+}
+html.theme-dark .bg-\[\#1a1c1e\] { background-color: #1e2023 !important; }
+html.theme-dark .bg-\[\#111214\] { background-color: #161819 !important; }
+
+/* ─── Theme: Classic (light / branco e cinza) ────────────────── */
 html.theme-classic {
   --sidebar-bg: #1e293b;
-  --page-bg: #0f172a;
-  --card-bg: #1e293b;
+  --page-bg: #f0f2f5;
+  --card-bg: #ffffff;
+  --card-inner: #f8fafc;
 }
 
-html.theme-classic body {
-  background-color: var(--page-bg);
+/* Backgrounds */
+html.theme-classic body { background-color: #f0f2f5; }
+html.theme-classic .bg-\[\#0d0f10\] { background-color: #f0f2f5 !important; }
+html.theme-classic .bg-\[\#1a1c1e\] { background-color: #ffffff !important; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+html.theme-classic .bg-\[\#111214\] { background-color: #f1f5f9 !important; }
+html.theme-classic .bg-zinc-800 { background-color: #e2e8f0 !important; }
+html.theme-classic .bg-zinc-900 { background-color: #f8fafc !important; }
+html.theme-classic .bg-white\/5 { background-color: rgba(0,0,0,0.04) !important; }
+
+/* Text – main content (not sidebar) */
+html.theme-classic :not(.sidebar-bg) .text-white,
+html.theme-classic :not(.sidebar-bg) > .text-white { color: #111827 !important; }
+html.theme-classic :not(.sidebar-bg) .text-zinc-200 { color: #1f2937 !important; }
+html.theme-classic :not(.sidebar-bg) .text-zinc-300 { color: #374151 !important; }
+html.theme-classic :not(.sidebar-bg) .text-zinc-400 { color: #6b7280 !important; }
+html.theme-classic :not(.sidebar-bg) .text-zinc-500 { color: #9ca3af !important; }
+html.theme-classic :not(.sidebar-bg) .text-zinc-600 { color: #d1d5db !important; }
+
+/* Borders */
+html.theme-classic .border-white\/5  { border-color: #e5e7eb !important; }
+html.theme-classic .border-white\/10 { border-color: #d1d5db !important; }
+
+/* Inputs */
+html.theme-classic :not(.sidebar-bg) input:not([type="file"]),
+html.theme-classic :not(.sidebar-bg) select,
+html.theme-classic :not(.sidebar-bg) textarea {
+  background-color: #f8fafc !important;
+  color: #111827 !important;
+  border-color: #d1d5db !important;
 }
+html.theme-classic :not(.sidebar-bg) input::placeholder,
+html.theme-classic :not(.sidebar-bg) textarea::placeholder { color: #9ca3af !important; }
 
-html.theme-classic .bg-\[\#0d0f10\] { background-color: var(--page-bg) !important; }
-html.theme-classic .bg-\[\#1a1c1e\] { background-color: var(--card-bg) !important; }
-html.theme-classic .bg-\[\#111214\] { background-color: var(--sidebar-bg) !important; }
+/* Hover states */
+html.theme-classic :not(.sidebar-bg) .hover\:bg-white\/5:hover { background-color: rgba(0,0,0,0.04) !important; }
+html.theme-classic :not(.sidebar-bg) .hover\:bg-white\/\[0\.03\]:hover { background-color: rgba(0,0,0,0.02) !important; }
+html.theme-classic :not(.sidebar-bg) .hover\:text-white:hover { color: #111827 !important; }
 
-.sidebar-bg { background-color: var(--sidebar-bg, #111214); }
+/* Sidebar stays dark in classic */
+html.theme-classic .sidebar-bg { background-color: #1e293b !important; border-color: rgba(255,255,255,0.06) !important; }
+html.theme-classic .sidebar-bg .text-white,
+html.theme-classic .sidebar-bg .hover\:text-white:hover { color: #f1f5f9 !important; }
+html.theme-classic .sidebar-bg .text-zinc-400 { color: #94a3b8 !important; }
+html.theme-classic .sidebar-bg .text-zinc-500 { color: #64748b !important; }
+html.theme-classic .sidebar-bg .bg-zinc-800 { background-color: #334155 !important; }
+html.theme-classic .sidebar-bg .text-zinc-400 { color: #94a3b8 !important; }
+html.theme-classic .sidebar-bg .hover\:bg-white\/5:hover { background-color: rgba(255,255,255,0.07) !important; }
+html.theme-classic .sidebar-bg .border-white\/5 { border-color: rgba(255,255,255,0.05) !important; }

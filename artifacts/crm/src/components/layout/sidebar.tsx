@@ -54,14 +54,14 @@ export function Sidebar() {
       )}
     >
       {/* Logo area */}
-      <div className="flex flex-col gap-2 px-3 pt-4 pb-3 border-b border-white/5">
-        <div className={cn("flex items-center", collapsed ? "justify-center" : "")}>
+      <div className="flex flex-col gap-2 px-3 pt-5 pb-3 border-b border-white/5">
+        <div className="flex justify-center">
           <img
             src={logo}
             alt="Logo"
             className={cn(
               "object-contain",
-              collapsed ? "h-8 w-8 rounded" : "h-9 max-w-[130px]"
+              collapsed ? "h-10 w-10 rounded-lg" : "h-12 max-w-[150px]"
             )}
           />
         </div>
