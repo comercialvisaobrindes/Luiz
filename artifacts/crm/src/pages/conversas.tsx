@@ -386,8 +386,20 @@ export default function Conversas() {
   };
 
   const markRead = async (ticketId: number) => {
-    await authFetch(`/tickets/${ticketId}/mark-read`, { method: "PATCH" });
-    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+    // Optimistic update: zero the badge immediately in all cached ticket lists
+    queryClient.setQueriesData({ queryKey: getListTicketsQueryKey() }, (old: any) => {
+      if (!old) return old;
+      const patchTickets = (list: any[]) =>
+        list.map((t: any) => t.id === ticketId ? { ...t, unreadMessages: 0 } : t);
+      if (Array.isArray(old)) return patchTickets(old);
+      if (old?.tickets) return { ...old, tickets: patchTickets(old.tickets) };
+      if (old?.data) return { ...old, data: patchTickets(old.data) };
+      return old;
+    });
+    // Fire-and-forget: persist to server and refresh in background
+    authFetch(`/tickets/${ticketId}/mark-read`, { method: "PATCH" }).then(() => {
+      queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+    });
   };
 
   const openTicket = (ticketId: number) => {
