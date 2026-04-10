@@ -201,3 +201,27 @@
   .hover-elevate-2:hover:not(.no-default-hover-elevate)::after, .active-elevate-2:active:not(.no-default-active-elevate)::after { background-color: var(--elevate-2); }
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after, .border.active-elevate:not(.no-active-interaction-elevate)::after, .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after, .border.active-elevate-2:not(.no-active-interaction-elevate)::after, .border.hover-elevate:not(.no-hover-interaction-elevate)::after { inset: -1px; }
 }
+
+/* ─── Theme: Dark (default) ──────────────────────────────────── */
+:root, html.theme-dark {
+  --sidebar-bg: #111214;
+  --page-bg: #0d0f10;
+  --card-bg: #1a1c1e;
+}
+
+/* ─── Theme: Classic ─────────────────────────────────────────── */
+html.theme-classic {
+  --sidebar-bg: #1e293b;
+  --page-bg: #0f172a;
+  --card-bg: #1e293b;
+}
+
+html.theme-classic body {
+  background-color: var(--page-bg);
+}
+
+html.theme-classic .bg-\[\#0d0f10\] { background-color: var(--page-bg) !important; }
+html.theme-classic .bg-\[\#1a1c1e\] { background-color: var(--card-bg) !important; }
+html.theme-classic .bg-\[\#111214\] { background-color: var(--sidebar-bg) !important; }
+
+.sidebar-bg { background-color: var(--sidebar-bg, #111214); }

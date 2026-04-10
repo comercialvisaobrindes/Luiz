@@ -4,6 +4,7 @@ import {
   Plus, Trash2, Pencil, X, Check, RefreshCw, Wifi, Key, Bell,
   Clock, ToggleLeft, ToggleRight, Save, ChevronRight, Shield, Upload, Image,
 } from "lucide-react";
+import { useTheme } from "@/hooks/use-theme";
 import {
   useGetSettings, useUpdateSettings,
   useListUsers, useCreateUser, useUpdateUser, useDeleteUser,
@@ -40,29 +41,25 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
 
 // ─── Geral ───────────────────────────────────────────────────────────────────
 
-const LOGO_KEY = "visao_crm_logo";
-
 function GeralSection() {
   const { data: settings } = useGetSettings();
   const update = useUpdateSettings();
   const qc = useQueryClient();
+  const { logo, setLogo } = useTheme();
   const s = settings as any || {};
   const [form, setForm] = useState({ companyName: s.companyName || "", maxUsers: s.maxUsers || 40, maxConnections: s.maxConnections || 3, hoursCloseTickets: s.hoursCloseTickets || 24, allowSignup: s.allowSignup || false });
   const [saved, setSaved] = useState(false);
-  const [logo, setLogo] = useState<string | null>(() => localStorage.getItem(LOGO_KEY));
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
-      const dataUrl = ev.target?.result as string;
-      setLogo(dataUrl);
-      localStorage.setItem(LOGO_KEY, dataUrl);
-    };
+    reader.onload = ev => { setLogo(ev.target?.result as string); };
     reader.readAsDataURL(file);
   };
+
+  const isDefaultLogo = !localStorage.getItem("visao_crm_logo");
 
   const handleSave = async () => {
     await update.mutateAsync({ data: form });
@@ -82,9 +79,9 @@ function GeralSection() {
             <button onClick={() => fileRef.current?.click()} className="flex items-center gap-2 px-4 py-2 bg-[#22c55e] text-black text-sm font-medium rounded-lg hover:bg-[#16a34a] transition-colors">
               <Upload className="h-3.5 w-3.5" /> {logo ? "Trocar Logo" : "Enviar Logo"}
             </button>
-            {logo && (
-              <button onClick={() => { setLogo(null); localStorage.removeItem(LOGO_KEY); }} className="block mt-1.5 text-xs text-zinc-500 hover:text-red-400 transition-colors">
-                Remover logo
+            {!isDefaultLogo && (
+              <button onClick={() => setLogo(null)} className="block mt-1.5 text-xs text-zinc-500 hover:text-red-400 transition-colors">
+                Restaurar logo padrão
               </button>
             )}
             <p className="text-xs text-zinc-600 mt-1">PNG, JPG ou SVG. Máx. 2MB.</p>
