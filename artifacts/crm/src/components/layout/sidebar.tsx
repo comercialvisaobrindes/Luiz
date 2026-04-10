@@ -16,8 +16,6 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  UserCog,
-  Inbox,
   Bot,
   Tag,
 } from "lucide-react";
@@ -27,7 +25,6 @@ const NAV_ITEMS = [
   { href: "/", label: "Início", icon: Home, exact: true },
   { href: "/relatorios", label: "Relatórios", icon: BarChart2 },
   { href: "/conversas", label: "Conversas", icon: MessageSquare },
-  { href: "/setores", label: "Setores", icon: Inbox },
   { href: "/chatbots", label: "Chatbots", icon: Bot },
   { href: "/crm", label: "CRM", icon: Briefcase },
   { href: "/contatos", label: "Contatos", icon: Users },
@@ -36,7 +33,6 @@ const NAV_ITEMS = [
   { href: "/canais", label: "Canais", icon: Radio },
   { href: "/webhooks", label: "Webhooks", icon: Webhook },
   { href: "/database", label: "Database", icon: Database },
-  { href: "/users", label: "Usuários", icon: UserCog },
 ];
 
 export function Sidebar() {
