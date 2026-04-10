@@ -473,15 +473,17 @@ export default function Conversas() {
 
         {/* Sub-tabs (only under ABERTAS): ATENDENDO / AGUARDANDO */}
         {mainTab === "abertas" && (
-          <div className="flex border-b border-white/5 bg-[#0c0e10]/60">
+          <div className="flex border-b border-white/8 bg-[#161820]">
             <button
               onClick={() => handleSubTabChange("open")}
               className={cn(
-                "flex-1 relative flex items-center justify-center gap-1.5 py-2 text-[11px] font-medium transition-colors border-b-2",
-                subTab === "open" ? "border-[#22c55e] text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                "flex-1 relative flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold tracking-wide transition-all border-b-2",
+                subTab === "open"
+                  ? "border-[#22c55e] text-[#22c55e] bg-[#22c55e]/5"
+                  : "border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/4"
               )}
             >
-              <CheckCheck className={cn("h-3 w-3", subTab === "open" ? "text-[#22c55e]" : "")} />
+              <CheckCheck className="h-3 w-3" />
               ATENDENDO
               {openCount > 0 && (
                 <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full text-[9px] flex items-center justify-center font-bold bg-[#22c55e] text-black">
@@ -492,11 +494,13 @@ export default function Conversas() {
             <button
               onClick={() => handleSubTabChange("pending")}
               className={cn(
-                "flex-1 relative flex items-center justify-center gap-1.5 py-2 text-[11px] font-medium transition-colors border-b-2",
-                subTab === "pending" ? "border-yellow-400 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                "flex-1 relative flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold tracking-wide transition-all border-b-2",
+                subTab === "pending"
+                  ? "border-yellow-400 text-yellow-400 bg-yellow-400/5"
+                  : "border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/4"
               )}
             >
-              <Clock className={cn("h-3 w-3", subTab === "pending" ? "text-yellow-400" : "")} />
+              <Clock className="h-3 w-3" />
               AGUARDANDO
               {pendingCount > 0 && (
                 <span className="ml-0.5 h-4 min-w-[16px] px-1 rounded-full text-[9px] flex items-center justify-center font-bold bg-yellow-500 text-black">
