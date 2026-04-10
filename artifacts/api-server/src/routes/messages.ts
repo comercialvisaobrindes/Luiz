@@ -31,7 +31,7 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
   const userId = (req as any).userId as number;
   const { body, mediaType, mediaUrl, quotedMsgId } = req.body;
 
-  if (body == null) {
+  if (!body || (typeof body === "string" && body.trim() === "")) {
     res.status(400).json({ error: "Corpo da mensagem é obrigatório" });
     return;
   }
@@ -50,6 +50,7 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
   await db.update(ticketsTable).set({
     lastMessage: body,
     status: "open",
+    updatedAt: new Date(),
     unreadMessages: 0,
   }).where(eq(ticketsTable.id, ticketId));
 
@@ -62,16 +63,28 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
 
   broadcast("ticket_message", { ticketId, body, fromMe: true });
 
-  // Send via WhatsApp if the ticket has a WhatsApp connection
-  const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));
-  if (ticket?.whatsappId && ticket?.contactId && ticket?.channel === "whatsapp") {
-    const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, ticket.contactId));
-    if (contact?.number && waManager.isActive(ticket.whatsappId)) {
-      const jid = contact.number.includes("@") ? contact.number : `${contact.number}@s.whatsapp.net`;
-      waManager.sendTextMessage(ticket.whatsappId, jid, body).catch((e) => {
-        console.error("[WA] Failed to send message via WhatsApp:", e?.message);
-      });
+  // Send via WhatsApp
+  try {
+    const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));
+    console.log(`[MSG] ticket=${ticketId} channel=${ticket?.channel} waId=${ticket?.whatsappId} contactId=${ticket?.contactId} isActive=${ticket?.whatsappId ? waManager.isActive(ticket.whatsappId) : false}`);
+
+    if (ticket?.whatsappId && ticket?.contactId && ticket?.channel === "whatsapp") {
+      const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, ticket.contactId));
+      if (contact?.number) {
+        if (waManager.isActive(ticket.whatsappId)) {
+          const jid = contact.number.includes("@") ? contact.number : `${contact.number}@s.whatsapp.net`;
+          console.log(`[MSG] Sending WA message to jid=${jid} via connection ${ticket.whatsappId}`);
+          await waManager.sendTextMessage(ticket.whatsappId, jid, body);
+          console.log(`[MSG] WA message sent OK to ${jid}`);
+        } else {
+          console.warn(`[MSG] WhatsApp session ${ticket.whatsappId} is NOT active — message saved to DB only`);
+        }
+      } else {
+        console.warn(`[MSG] Contact has no number — message saved to DB only`);
+      }
     }
+  } catch (e: any) {
+    console.error(`[MSG] Failed to send WhatsApp message:`, e?.message, e?.stack?.split("\n")[1]);
   }
 
   res.status(201).json(message);

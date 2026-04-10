@@ -219,12 +219,18 @@ class WhatsappManager extends EventEmitter {
             }).returning();
           }
 
-          // Find open ticket or create one
-          const [existingTicket] = await db.select().from(ticketsTable)
+          // Find the best existing ticket: prefer open > pending > (skip closed)
+          const allTickets = await db.select().from(ticketsTable)
             .where(and(
               eq(ticketsTable.contactId, contact.id),
               eq(ticketsTable.whatsappId, connectionId),
             ));
+
+          // Pick open first, then pending, ignore closed
+          const existingTicket =
+            allTickets.find((t) => t.status === "open") ||
+            allTickets.find((t) => t.status === "pending") ||
+            null;
 
           const isNewTicket = !existingTicket || existingTicket.status === "closed";
           let ticket = existingTicket;
