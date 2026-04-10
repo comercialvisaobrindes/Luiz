@@ -285,14 +285,15 @@ export default function Crm() {
               <div
                 key={col.id}
                 className={cn(
-                  "w-[260px] flex flex-col bg-[#1a1c1e] rounded-xl border-t-2 border border-white/5 flex-shrink-0 transition-colors",
-                  isDragTarget && "border-[#22c55e]/40 bg-[#1a1c1e]"
+                  "w-[260px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0 transition-colors overflow-hidden",
+                  isDragTarget && "border-[#22c55e]/40"
                 )}
-                style={{ borderTopColor: col.color } as any}
                 onDragOver={(e) => handleDragOver(e, col.id)}
                 onDrop={(e) => handleDrop(e, col.id)}
                 onDragLeave={() => setDragOverColId(null)}
               >
+                {/* Colored accent bar — always visible in any theme */}
+                <div className="h-[3px] w-full flex-shrink-0" style={{ background: `linear-gradient(90deg, ${col.color}cc, ${col.color}44)` }} />
                 <div className="flex items-center justify-between px-3 py-2.5">
                   <div className="flex-1 min-w-0">
                     {editingColId === col.id ? (
