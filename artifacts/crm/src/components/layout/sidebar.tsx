@@ -19,6 +19,7 @@ import {
   UserCog,
   Inbox,
   Bot,
+  Tag,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,10 +27,11 @@ const NAV_ITEMS = [
   { href: "/", label: "Início", icon: Home, exact: true },
   { href: "/relatorios", label: "Relatórios", icon: BarChart2 },
   { href: "/conversas", label: "Conversas", icon: MessageSquare },
-  { href: "/filas", label: "Filas", icon: Inbox },
+  { href: "/setores", label: "Setores", icon: Inbox },
   { href: "/chatbots", label: "Chatbots", icon: Bot },
   { href: "/crm", label: "CRM", icon: Briefcase },
   { href: "/contatos", label: "Contatos", icon: Users },
+  { href: "/tags", label: "Tags", icon: Tag, adminOnly: true },
   { href: "/agenda", label: "Agenda", icon: Calendar },
   { href: "/canais", label: "Canais", icon: Radio },
   { href: "/webhooks", label: "Webhooks", icon: Webhook },
@@ -39,9 +41,10 @@ const NAV_ITEMS = [
 
 export function Sidebar() {
   const [location] = useLocation();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const { theme, setTheme, logo } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
+  const isAdmin = user?.profile === "admin";
 
   const isActive = (href: string, exact?: boolean) => {
     if (exact) return location === href;
@@ -96,8 +99,8 @@ export function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-0.5">
-        {NAV_ITEMS.map((item) => {
-          const active = isActive(item.href, item.exact);
+        {NAV_ITEMS.filter(item => !(item as any).adminOnly || isAdmin).map((item) => {
+          const active = isActive(item.href, (item as any).exact);
           return (
             <Link key={item.href} href={item.href}>
               <div

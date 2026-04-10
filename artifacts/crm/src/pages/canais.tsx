@@ -8,10 +8,10 @@ import {
   getListWhatsappConnectionsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Radio, Plus, LayoutGrid, Layers, X, WifiOff, RefreshCw, Trash2, CheckCircle, Wifi, AlertCircle, ChevronRight, Smartphone } from "lucide-react";
+import { Radio, Plus, LayoutGrid, X, WifiOff, RefreshCw, Trash2, CheckCircle, Wifi, AlertCircle, ChevronRight, Smartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Tab = "visao-geral" | "filas";
+type Tab = "visao-geral";
 type ChannelType = "whatsapp" | "facebook" | "instagram" | "email";
 type ModalStep = "choose" | "whatsapp-form" | "whatsapp-qr" | "other-form";
 
@@ -228,7 +228,6 @@ function NewChannelModal({ onClose, onSuccess }: { onClose: () => void; onSucces
 }
 
 export default function Canais() {
-  const [tab, setTab] = useState<Tab>("visao-geral");
   const [showModal, setShowModal] = useState(false);
   const queryClient = useQueryClient();
 
@@ -287,12 +286,9 @@ export default function Canais() {
         </div>
         <div className="flex items-center gap-2">
           <div className="flex bg-[#1a1c1e] border border-white/5 rounded-lg p-1 gap-1">
-            <button onClick={() => setTab("visao-geral")} className={cn("flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md font-medium transition-colors", tab === "visao-geral" ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white")}>
+            <div className={cn("flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md font-medium bg-[#22c55e] text-black")}>
               <LayoutGrid className="h-3.5 w-3.5" /> Visão Geral
-            </button>
-            <button onClick={() => setTab("filas")} className={cn("flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md font-medium transition-colors", tab === "filas" ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white")}>
-              <Layers className="h-3.5 w-3.5" /> Filas
-            </button>
+            </div>
           </div>
           <button
             onClick={() => setShowModal(true)}
@@ -372,31 +368,19 @@ export default function Canais() {
               })}
             </div>
 
-            {/* Tab content below cards */}
-            {tab === "visao-geral" && (
-              <div className="grid grid-cols-3 gap-4">
-                {[
-                  { label: "Conexões ativas", value: connected, color: "text-[#22c55e]", bg: "bg-[#22c55e]/5" },
-                  { label: "Conexões offline", value: total - connected, color: "text-red-400", bg: "bg-red-500/5" },
-                  { label: "Total de canais", value: total, color: "text-white", bg: "bg-white/5" },
-                ].map((s) => (
-                  <div key={s.label} className={cn("rounded-xl p-5 border border-white/5 text-center", s.bg)}>
-                    <div className={cn("text-3xl font-bold mb-1", s.color)}>{s.value}</div>
-                    <div className="text-xs text-zinc-500">{s.label}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {tab === "filas" && (
-              <div className="flex flex-col items-center justify-center h-40 gap-3">
-                <Layers className="h-8 w-8 text-zinc-700" />
-                <p className="text-sm text-zinc-500">Nenhuma fila configurada</p>
-                <button className="flex items-center gap-1.5 text-xs px-4 py-2 bg-[#22c55e] text-black font-medium rounded-lg hover:bg-[#16a34a] transition-colors">
-                  <Plus className="h-3.5 w-3.5" /> Nova Fila
-                </button>
-              </div>
-            )}
+            {/* Resumo de conexões */}
+            <div className="grid grid-cols-3 gap-4">
+              {[
+                { label: "Conexões ativas", value: connected, color: "text-[#22c55e]", bg: "bg-[#22c55e]/5" },
+                { label: "Conexões offline", value: total - connected, color: "text-red-400", bg: "bg-red-500/5" },
+                { label: "Total de canais", value: total, color: "text-white", bg: "bg-white/5" },
+              ].map((s) => (
+                <div key={s.label} className={cn("rounded-xl p-5 border border-white/5 text-center", s.bg)}>
+                  <div className={cn("text-3xl font-bold mb-1", s.color)}>{s.value}</div>
+                  <div className="text-xs text-zinc-500">{s.label}</div>
+                </div>
+              ))}
+            </div>
           </>
         )}
       </div>

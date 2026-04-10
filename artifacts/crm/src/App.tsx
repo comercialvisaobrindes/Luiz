@@ -20,6 +20,7 @@ import Webhooks from "@/pages/webhooks";
 import Configuracoes from "@/pages/configuracoes";
 import Users from "@/pages/users";
 import Queues from "@/pages/queues";
+import TagsPage from "@/pages/tags";
 import Chatbots from "@/pages/chatbots";
 
 const queryClient = new QueryClient();
@@ -82,7 +83,13 @@ function Router() {
           <ProtectedRoute component={Users} />
         </Route>
         <Route path="/filas">
+          <Redirect to="/setores" />
+        </Route>
+        <Route path="/setores">
           <ProtectedRoute component={Queues} />
+        </Route>
+        <Route path="/tags">
+          <ProtectedRoute component={TagsPage} />
         </Route>
         <Route path="/chatbots">
           <ProtectedRoute component={Chatbots} />
