@@ -57,44 +57,39 @@ export function Sidebar() {
       )}
     >
       {/* Logo area */}
-      <div className="flex flex-col gap-2 px-3 pt-5 pb-3 border-b border-white/5">
-        <div className="flex justify-center">
-          <img
-            src={logo}
-            alt="Logo"
-            className={cn(
-              "object-contain",
-              collapsed ? "h-10 w-10 rounded-lg" : "h-12 max-w-[150px]"
-            )}
-          />
-        </div>
+      <div className="flex flex-col items-center gap-2.5 px-3 pt-5 pb-3 border-b border-white/5">
+        <img
+          src={logo}
+          alt="Logo"
+          className={cn(
+            "object-contain",
+            collapsed ? "h-10 w-10 rounded-lg" : "h-12 max-w-[150px]"
+          )}
+        />
         {!collapsed && (
-          <div className="flex items-center gap-2 mt-0.5">
-            <span className="text-xs text-zinc-500">Tema</span>
-            <div className="flex items-center rounded-full bg-zinc-800 p-0.5 ml-1">
-              <button
-                onClick={() => setTheme("classic")}
-                className={cn(
-                  "text-[10px] px-2 py-0.5 rounded-full transition-colors",
-                  theme === "classic"
-                    ? "bg-zinc-200 text-black font-medium"
-                    : "text-zinc-400 hover:text-white"
-                )}
-              >
-                Clássico
-              </button>
-              <button
-                onClick={() => setTheme("dark")}
-                className={cn(
-                  "text-[10px] px-2 py-0.5 rounded-full transition-colors",
-                  theme === "dark"
-                    ? "bg-[#22c55e] text-black font-medium"
-                    : "text-zinc-400 hover:text-white"
-                )}
-              >
-                Dark
-              </button>
-            </div>
+          <div className="flex items-center rounded-full bg-zinc-800 p-0.5">
+            <button
+              onClick={() => setTheme("classic")}
+              className={cn(
+                "text-[10px] px-3 py-0.5 rounded-full transition-colors",
+                theme === "classic"
+                  ? "bg-zinc-200 text-black font-medium"
+                  : "text-zinc-400 hover:text-white"
+              )}
+            >
+              Clássico
+            </button>
+            <button
+              onClick={() => setTheme("dark")}
+              className={cn(
+                "text-[10px] px-3 py-0.5 rounded-full transition-colors",
+                theme === "dark"
+                  ? "bg-[#22c55e] text-black font-medium"
+                  : "text-zinc-400 hover:text-white"
+              )}
+            >
+              Dark
+            </button>
           </div>
         )}
       </div>
