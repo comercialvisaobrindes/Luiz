@@ -14,6 +14,10 @@ import dashboardRouter from "./dashboard";
 import settingsRouter from "./settings";
 import eventsRouter from "./events";
 import crmRouter from "./crm";
+import appointmentsRouter from "./appointments";
+import ticketNotesRouter from "./ticket-notes";
+import closeReasonsRouter from "./close-reasons";
+import ticketFilesRouter from "./ticket-files";
 
 const router: IRouter = Router();
 
@@ -32,5 +36,9 @@ router.use(messagesRouter);
 router.use(dashboardRouter);
 router.use(settingsRouter);
 router.use(crmRouter);
+router.use(appointmentsRouter);
+router.use(ticketNotesRouter);
+router.use(closeReasonsRouter);
+router.use(ticketFilesRouter);
 
 export default router;

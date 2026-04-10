@@ -10,3 +10,7 @@ export * from "./chatbots";
 export * from "./settings";
 export * from "./activity";
 export * from "./crm";
+export * from "./appointments";
+export * from "./ticket-notes";
+export * from "./close-reasons";
+export * from "./ticket-files";

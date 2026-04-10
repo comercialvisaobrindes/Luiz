@@ -142,11 +142,16 @@ router.patch("/tickets/:id/close", authMiddleware, async (req, res): Promise<voi
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
   const userId = (req as any).userId as number;
+  const { closeReason, closeObservation } = req.body || {};
+
+  const desc = closeReason
+    ? `Ticket #${id} encerrado — Motivo: ${closeReason}${closeObservation ? ` — Obs: ${closeObservation}` : ""}`
+    : `Ticket #${id} encerrado`;
 
   await db.update(ticketsTable).set({ status: "closed" }).where(eq(ticketsTable.id, id));
   await db.insert(activityTable).values({
     type: "ticket_closed",
-    description: `Ticket #${id} fechado`,
+    description: desc,
     userId,
     ticketId: id,
   });

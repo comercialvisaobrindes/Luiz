@@ -28,7 +28,7 @@ Plataforma completa de CRM e atendimento baseada no Whaticket, com suporte a Wha
 
 - **Início** `/` — Dashboard com stat cards, canais, pipeline, agenda e negócios
 - **Relatórios** `/relatorios` — Filtros por data, abas Atendimento/Vendas CRM, clientes sem interação, gráficos
-- **Conversas** `/conversas` — Chat 3 painéis (lista + mensagens), busca, tabs Todos/Não lidas/Grupos
+- **Conversas** `/conversas` — Chat 3 painéis (lista + mensagens + info), busca avançada, tabs ABERTAS/ENCERRADAS/GRUPOS, InfoPanel (contato, notas, agenda), emoji picker, transferência com busca, modal de encerramento com motivos, criação de card CRM, anexos (PC/banco), gravação de áudio, busca na conversa, spy mode
 - **CRM** `/crm` — Kanban pipeline persistente no banco (colunas + deals + tags), drag-and-drop entre colunas
 - **Contatos** `/contatos` — Tabela com Nome/Número/Email/Origem/Criado em, importar/exportar
 - **Database** `/database` — Biblioteca de mídia: Mensagens, Fotos, Vídeos, Documentos, Gabaritos
@@ -80,9 +80,14 @@ Plataforma completa de CRM e atendimento baseada no Whaticket, com suporte a Wha
 - `GET/POST /api/users` — Usuários
 - `GET/POST /api/contacts` — Contatos
 - `GET/POST /api/tickets` — Tickets
-- `PATCH /api/tickets/:id/close` — Fechar ticket
+- `PATCH /api/tickets/:id/close` — Fechar ticket (aceita closeReason + closeObservation)
 - `PATCH /api/tickets/:id/accept` — Aceitar ticket
+- `PATCH /api/tickets/:id/reopen` — Reabrir ticket
 - `GET/POST /api/tickets/:id/messages` — Mensagens
+- `GET/POST/DELETE /api/tickets/:id/notes` — Notas internas do ticket
+- `GET/POST/PATCH/DELETE /api/appointments` — Agendamentos (por contactId)
+- `GET/POST/DELETE /api/close-reasons` — Motivos de encerramento
+- `GET/POST/DELETE /api/ticket-files` — Biblioteca de arquivos
 - `GET/POST /api/queues` — Filas
 - `GET/POST /api/whatsapp` — Conexões WhatsApp
 - `GET/POST /api/quick-replies` — Respostas rápidas
