@@ -1,6 +1,6 @@
 import { Router, IRouter } from "express";
 import { eq, ilike, or, sql } from "drizzle-orm";
-import { db, contactsTable, contactTagsTable } from "@workspace/db";
+import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -115,11 +115,31 @@ router.get("/contacts/:id/profile-picture", async (req, res): Promise<void> => {
 router.delete("/contacts/:id", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
-  const [deleted] = await db.delete(contactsTable).where(eq(contactsTable.id, id)).returning();
-  if (!deleted) {
+
+  // Check contact exists
+  const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, id));
+  if (!contact) {
     res.status(404).json({ error: "Contato não encontrado" });
     return;
   }
+
+  // Find all tickets for this contact
+  const tickets = await db.select({ id: ticketsTable.id }).from(ticketsTable).where(eq(ticketsTable.contactId, id));
+
+  // Delete messages for each ticket (messages don't always cascade at DB level in some setups)
+  for (const ticket of tickets) {
+    await db.delete(messagesTable).where(eq(messagesTable.ticketId, ticket.id));
+  }
+
+  // Delete tickets (ticket_tags cascade via DB foreign key)
+  await db.delete(ticketsTable).where(eq(ticketsTable.contactId, id));
+
+  // Delete contact tags
+  await db.delete(contactTagsTable).where(eq(contactTagsTable.contactId, id));
+
+  // Finally delete the contact
+  await db.delete(contactsTable).where(eq(contactsTable.id, id));
+
   res.sendStatus(204);
 });
 
