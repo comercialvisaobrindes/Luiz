@@ -6,25 +6,26 @@ import NotFound from "@/pages/not-found";
 import { AppLayout } from "@/components/layout/app-layout";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 
-// Pages
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
-import Tickets from "@/pages/tickets";
-import Contacts from "@/pages/contacts";
-import Queues from "@/pages/queues";
-import Whatsapp from "@/pages/whatsapp";
+import Conversas from "@/pages/conversas";
+import Contatos from "@/pages/contacts";
+import Relatorios from "@/pages/relatorios";
+import Crm from "@/pages/crm";
+import Canais from "@/pages/canais";
+import Agenda from "@/pages/agenda";
+import DatabasePage from "@/pages/database";
+import Webhooks from "@/pages/webhooks";
+import Configuracoes from "@/pages/configuracoes";
 import Users from "@/pages/users";
-import Settings from "@/pages/settings";
-import QuickReplies from "@/pages/quick-replies";
-import Chatbots from "@/pages/chatbots";
 
 const queryClient = new QueryClient();
 
 const Spinner = () => (
-  <div className="flex h-screen w-screen items-center justify-center bg-background">
+  <div className="flex h-screen w-screen items-center justify-center bg-[#0d0f10]">
     <div className="flex flex-col items-center gap-3">
-      <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-      <span className="text-sm text-muted-foreground">Carregando...</span>
+      <div className="h-8 w-8 rounded-full border-2 border-[#22c55e] border-t-transparent animate-spin" />
+      <span className="text-sm text-zinc-500">Carregando...</span>
     </div>
   </div>
 );
@@ -47,29 +48,35 @@ function Router() {
         <Route path="/">
           <ProtectedRoute component={Dashboard} />
         </Route>
-        <Route path="/tickets">
-          <ProtectedRoute component={Tickets} />
+        <Route path="/relatorios">
+          <ProtectedRoute component={Relatorios} />
         </Route>
-        <Route path="/contacts">
-          <ProtectedRoute component={Contacts} />
+        <Route path="/conversas">
+          <ProtectedRoute component={Conversas} />
         </Route>
-        <Route path="/queues">
-          <ProtectedRoute component={Queues} />
+        <Route path="/crm">
+          <ProtectedRoute component={Crm} />
         </Route>
-        <Route path="/whatsapp">
-          <ProtectedRoute component={Whatsapp} />
+        <Route path="/contatos">
+          <ProtectedRoute component={Contatos} />
+        </Route>
+        <Route path="/database">
+          <ProtectedRoute component={DatabasePage} />
+        </Route>
+        <Route path="/agenda">
+          <ProtectedRoute component={Agenda} />
+        </Route>
+        <Route path="/canais">
+          <ProtectedRoute component={Canais} />
+        </Route>
+        <Route path="/webhooks">
+          <ProtectedRoute component={Webhooks} />
+        </Route>
+        <Route path="/configuracoes">
+          <ProtectedRoute component={Configuracoes} />
         </Route>
         <Route path="/users">
           <ProtectedRoute component={Users} />
-        </Route>
-        <Route path="/settings">
-          <ProtectedRoute component={Settings} />
-        </Route>
-        <Route path="/quick-replies">
-          <ProtectedRoute component={QuickReplies} />
-        </Route>
-        <Route path="/chatbots">
-          <ProtectedRoute component={Chatbots} />
         </Route>
         <Route component={NotFound} />
       </Switch>
