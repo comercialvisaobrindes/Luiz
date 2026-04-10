@@ -205,28 +205,32 @@
 /* ─── Sidebar base ───────────────────────────────────────────── */
 .sidebar-bg { background-color: var(--sidebar-bg, #0c0e10); }
 
-/* ─── Theme: Dark (cool dark palette) ───────────────────────── */
-/*  L0 app bg:  #0c0e13 – deep cool dark                         */
-/*  L1 sidebar: #111318 – dark blue-gray                         */
-/*  L2 card bg: #181b21 – dark card                              */
-/*  L3 inner:   #1e2129 – elevated inner                         */
-/*  L4 raised:  #252930 – raised elements                        */
+/* ─── Theme: Dark (cool dark palette — high card contrast) ───── */
+/*  L0 app bg:  #0b0d12 – deep background                        */
+/*  L1 sidebar: #111318 – sidebar panel                          */
+/*  L2 card bg: #1c2030 – cards / panels (clearly visible)       */
+/*  L3 inner:   #242a38 – inner sections                         */
+/*  L4 raised:  #2e3448 – elevated / zinc-800 elements           */
 :root, html.theme-dark {
   --sidebar-bg: #111318;
-  --page-bg: #0c0e13;
-  --card-bg: #181b21;
-  --card-inner: #1e2129;
+  --page-bg: #0b0d12;
+  --card-bg: #1c2030;
+  --card-inner: #242a38;
 }
 
 /* Override hardcoded colors for dark mode */
-html.theme-dark body { background-color: #0c0e13; }
-html.theme-dark .bg-\[\#0d0f10\] { background-color: #0c0e13 !important; }
-html.theme-dark .bg-\[\#1a1c1e\] { background-color: #181b21 !important; }
-html.theme-dark .bg-\[\#111214\] { background-color: #1e2129 !important; }
-html.theme-dark .bg-zinc-800   { background-color: #252930 !important; }
-html.theme-dark .bg-zinc-900   { background-color: #181b21 !important; }
-html.theme-dark .border-white\/5  { border-color: rgba(255,255,255,0.07) !important; }
-html.theme-dark .border-white\/10 { border-color: rgba(255,255,255,0.10) !important; }
+html.theme-dark body { background-color: #0b0d12; }
+html.theme-dark .bg-\[\#0d0f10\] { background-color: #0b0d12 !important; }
+html.theme-dark .bg-\[\#1a1c1e\] { background-color: #1c2030 !important; }
+html.theme-dark .bg-\[\#111214\] { background-color: #242a38 !important; }
+html.theme-dark .bg-zinc-800   { background-color: #2e3448 !important; }
+html.theme-dark .bg-zinc-900   { background-color: #1c2030 !important; }
+html.theme-dark .bg-\[\#0c0e10\] { background-color: #111318 !important; }
+html.theme-dark .bg-\[\#0b141a\] { background-color: #0f1420 !important; }
+html.theme-dark .bg-\[\#161a1d\] { background-color: #1c2030 !important; }
+html.theme-dark .bg-\[\#1f2427\] { background-color: #242a38 !important; }
+html.theme-dark .border-white\/5  { border-color: rgba(255,255,255,0.08) !important; }
+html.theme-dark .border-white\/10 { border-color: rgba(255,255,255,0.12) !important; }
 
 /* ─── Theme: Classic (light / branco e cinza) ────────────────── */
 html.theme-classic {
