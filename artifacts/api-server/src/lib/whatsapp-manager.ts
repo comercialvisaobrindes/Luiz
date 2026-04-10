@@ -188,27 +188,60 @@ class WhatsappManager extends EventEmitter {
         }
 
         // Unwrap nested message types (viewOnce, ephemeral, etc.)
-        const unwrapped =
-          msg.message.ephemeralMessage?.message ||
-          msg.message.viewOnceMessage?.message ||
-          msg.message.viewOnceMessageV2?.message ||
-          msg.message.documentWithCaptionMessage?.message ||
+        const unwrapped: any =
+          (msg.message as any).ephemeralMessage?.message ||
+          (msg.message as any).viewOnceMessage?.message ||
+          (msg.message as any).viewOnceMessageV2?.message ||
+          (msg.message as any).viewOnceMessageV2Extension?.message ||
+          (msg.message as any).documentWithCaptionMessage?.message ||
+          (msg.message as any).buttonsMessage ||
+          (msg.message as any).templateMessage?.hydratedTemplate ||
+          (msg.message as any).listMessage ||
           msg.message;
 
-        // Determine message body and type
+        // Determine message body and type — explicit if/else to avoid side-effect bugs
         let mediaType = "chat";
         let mediaUrl: string | null = null;
-        const body: string =
-          unwrapped.conversation ||
-          unwrapped.extendedTextMessage?.text ||
-          unwrapped.imageMessage?.caption ||
-          unwrapped.videoMessage?.caption ||
-          (unwrapped.imageMessage ? (mediaType = "image", "[imagem]") : null) ||
-          (unwrapped.videoMessage ? (mediaType = "video", "[vídeo]") : null) ||
-          (unwrapped.audioMessage ? (mediaType = "audio", "[áudio]") : null) ||
-          (unwrapped.documentMessage ? (mediaType = "document", "[documento]") : null) ||
-          (unwrapped.stickerMessage ? (mediaType = "sticker", "[figurinha]") : null) ||
-          "[mídia]";
+        let body: string;
+
+        if (unwrapped.conversation) {
+          body = unwrapped.conversation;
+        } else if (unwrapped.extendedTextMessage?.text) {
+          body = unwrapped.extendedTextMessage.text;
+        } else if (unwrapped.imageMessage) {
+          mediaType = "image";
+          body = unwrapped.imageMessage.caption || "[imagem]";
+        } else if (unwrapped.videoMessage) {
+          mediaType = "video";
+          body = unwrapped.videoMessage.caption || "[vídeo]";
+        } else if ((unwrapped as any).ptvMessage) {
+          // Push-to-talk video (video notes)
+          mediaType = "video";
+          body = "[vídeo]";
+        } else if (unwrapped.audioMessage) {
+          mediaType = "audio";
+          body = "[áudio]";
+        } else if (unwrapped.documentMessage) {
+          mediaType = "document";
+          body = unwrapped.documentMessage.caption || (unwrapped.documentMessage as any).fileName || "[documento]";
+        } else if (unwrapped.stickerMessage) {
+          mediaType = "sticker";
+          body = "[figurinha]";
+        } else if ((unwrapped as any).locationMessage) {
+          mediaType = "location";
+          body = "[localização]";
+        } else if ((unwrapped as any).contactMessage) {
+          body = `[contato: ${(unwrapped as any).contactMessage.displayName || ""}]`;
+        } else if ((unwrapped as any).liveLocationMessage) {
+          mediaType = "location";
+          body = "[localização ao vivo]";
+        } else if ((unwrapped as any).pollCreationMessage) {
+          body = `[enquete: ${(unwrapped as any).pollCreationMessage.name || ""}]`;
+        } else if ((unwrapped as any).orderMessage) {
+          body = "[pedido]";
+        } else {
+          body = "[mídia]";
+        }
 
         const waMessageId: string | undefined = msg.key?.id;
         const isSentByMe = !!msg.key.fromMe; // true = sent from phone/WhatsApp Web

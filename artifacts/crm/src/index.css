@@ -274,13 +274,21 @@ html.theme-classic :not(.sidebar-bg) .hover\:bg-white\/5:hover { background-colo
 html.theme-classic :not(.sidebar-bg) .hover\:bg-white\/\[0\.03\]:hover { background-color: rgba(0,0,0,0.02) !important; }
 html.theme-classic :not(.sidebar-bg) .hover\:text-white:hover { color: #111827 !important; }
 
-/* Sidebar stays dark in classic */
-html.theme-classic .sidebar-bg { background-color: #1e293b !important; border-color: rgba(255,255,255,0.06) !important; }
+/* Sidebar uses light tones in classic (matches rest of the app) */
+html.theme-classic .sidebar-bg { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
 html.theme-classic .sidebar-bg .text-white,
-html.theme-classic .sidebar-bg .hover\:text-white:hover { color: #f1f5f9 !important; }
-html.theme-classic .sidebar-bg .text-zinc-400 { color: #94a3b8 !important; }
-html.theme-classic .sidebar-bg .text-zinc-500 { color: #64748b !important; }
-html.theme-classic .sidebar-bg .bg-zinc-800 { background-color: #334155 !important; }
-html.theme-classic .sidebar-bg .text-zinc-400 { color: #94a3b8 !important; }
-html.theme-classic .sidebar-bg .hover\:bg-white\/5:hover { background-color: rgba(255,255,255,0.07) !important; }
-html.theme-classic .sidebar-bg .border-white\/5 { border-color: rgba(255,255,255,0.05) !important; }
+html.theme-classic .sidebar-bg .hover\:text-white:hover { color: #111827 !important; }
+html.theme-classic .sidebar-bg .text-zinc-400 { color: #6b7280 !important; }
+html.theme-classic .sidebar-bg .text-zinc-500 { color: #9ca3af !important; }
+html.theme-classic .sidebar-bg .bg-zinc-800 { background-color: #e2e8f0 !important; }
+html.theme-classic .sidebar-bg .hover\:bg-white\/5:hover { background-color: rgba(0,0,0,0.04) !important; }
+html.theme-classic .sidebar-bg .border-white\/5 { border-color: #e2e8f0 !important; }
+html.theme-classic .sidebar-bg .border-white\/10 { border-color: #d1d5db !important; }
+html.theme-classic .sidebar-bg a.text-\[\#22c55e\] { color: #16a34a !important; }
+/* Active nav item in classic sidebar */
+html.theme-classic .sidebar-bg .bg-\[\#22c55e\]\/10 { background-color: #dcfce7 !important; }
+
+/* Fix text-white/80 (not covered by base override) */
+html.theme-classic :not(.sidebar-bg) .text-white\/80 { color: #374151 !important; }
+html.theme-classic :not(.sidebar-bg) .text-white\/60 { color: #6b7280 !important; }
+html.theme-classic :not(.sidebar-bg) .text-white\/40 { color: #9ca3af !important; }

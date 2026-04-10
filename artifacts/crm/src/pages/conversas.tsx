@@ -237,6 +237,10 @@ export default function Conversas() {
       es.addEventListener("ticket_new", () => {
         queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
       });
+      es.addEventListener("contact_updated", () => {
+        // Refresh ticket list so updated contact names/info appear instantly
+        queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+      });
       es.onerror = () => {
         es?.close();
         retryTimeout = setTimeout(connect, 5000);
@@ -431,7 +435,7 @@ export default function Conversas() {
               onClick={() => handleSubTabChange("open")}
               className={cn(
                 "flex-1 relative flex items-center justify-center gap-1.5 py-2 text-[11px] font-medium transition-colors border-b-2",
-                subTab === "open" ? "border-[#22c55e] text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
+                subTab === "open" ? "border-[#22c55e] text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
               )}
             >
               <CheckCheck className={cn("h-3 w-3", subTab === "open" ? "text-[#22c55e]" : "")} />
@@ -446,7 +450,7 @@ export default function Conversas() {
               onClick={() => handleSubTabChange("pending")}
               className={cn(
                 "flex-1 relative flex items-center justify-center gap-1.5 py-2 text-[11px] font-medium transition-colors border-b-2",
-                subTab === "pending" ? "border-yellow-400 text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
+                subTab === "pending" ? "border-yellow-400 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
               )}
             >
               <Clock className={cn("h-3 w-3", subTab === "pending" ? "text-yellow-400" : "")} />
@@ -509,7 +513,7 @@ export default function Conversas() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
-                      <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-white/80")}>{name}</span>
+                      <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-zinc-300")}>{name}</span>
                       <span className="text-[10px] text-zinc-500 flex-shrink-0 ml-1">{timeStr(ticket.updatedAt || ticket.createdAt)}</span>
                     </div>
                     <div className="flex items-center justify-between mt-0.5">

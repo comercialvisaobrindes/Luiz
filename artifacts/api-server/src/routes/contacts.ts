@@ -2,6 +2,7 @@ import { Router, IRouter } from "express";
 import { eq, ilike, or, sql } from "drizzle-orm";
 import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
+import { broadcast } from "../lib/sse";
 
 const router: IRouter = Router();
 
@@ -86,6 +87,7 @@ router.patch("/contacts/:id", authMiddleware, async (req, res): Promise<void> =>
     res.status(404).json({ error: "Contato não encontrado" });
     return;
   }
+  broadcast("contact_updated", { contactId: id, name: result.name, number: result.number });
   res.json(result);
 });
 
