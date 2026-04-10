@@ -62,15 +62,26 @@ class WhatsappManager extends EventEmitter {
 
     let { version } = await fetchLatestBaileysVersion();
 
+    // Baileys requires a pino-compatible logger with all standard methods + child()
+    const makeBaileysLogger = (): any => ({
+      level: "warn",
+      trace: () => {}, debug: () => {}, info: () => {},
+      warn:  (...a: any[]) => console.warn(`[WA:WARN]`,  ...a),
+      error: (...a: any[]) => console.error(`[WA:ERROR]`, ...a),
+      fatal: (...a: any[]) => console.error(`[WA:FATAL]`, ...a),
+      child: () => makeBaileysLogger(),
+    });
+    const baileysLogger = makeBaileysLogger();
+
     const sock = makeWASocket({
       version,
       auth: {
         creds: state.creds,
-        keys: makeCacheableSignalKeyStore(state.keys, { level: "silent" } as any),
+        keys: makeCacheableSignalKeyStore(state.keys, baileysLogger),
       },
       printQRInTerminal: false,
       browser: Browsers.macOS("Desktop"),
-      logger: { level: "silent", trace: () => {}, debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, fatal: () => {}, child: () => ({ level: "silent", trace: () => {}, debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, fatal: () => {} }) },
+      logger: baileysLogger,
       connectTimeoutMs: 60_000,
       retryRequestDelayMs: 250,
       maxMsgRetryCount: 5,
@@ -154,6 +165,15 @@ class WhatsappManager extends EventEmitter {
         if (msg.key.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe`); continue; }
         // Skip status updates
         if (jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: status`); continue; }
+        // Skip @lid JIDs — these are internal WhatsApp Linked Device IDs, not real phone numbers
+        if (jid.endsWith("@lid")) { console.log(`[WA] ${connectionId} skip: lid jid`); continue; }
+
+        // Skip protocol/utility messages before processing body
+        const UTILITY_KEYS = ["protocolMessage", "senderKeyDistributionMessage", "reactionMessage", "messageContextInfo"];
+        if (msgKeys.length > 0 && msgKeys.every((k) => UTILITY_KEYS.includes(k))) {
+          console.log(`[WA] ${connectionId} skip: utility message (${msgKeys.join(",")})`);
+          continue;
+        }
 
         // Unwrap nested message types (viewOnce, ephemeral, etc.)
         const unwrapped =
@@ -176,14 +196,7 @@ class WhatsappManager extends EventEmitter {
           (unwrapped.audioMessage ? (mediaType = "audio", "[áudio]") : null) ||
           (unwrapped.documentMessage ? (mediaType = "document", "[documento]") : null) ||
           (unwrapped.stickerMessage ? (mediaType = "sticker", "[figurinha]") : null) ||
-          (unwrapped.reactionMessage ? null : null) || // skip reactions silently
           "[mídia]";
-
-        // Skip pure key-distribution or reaction messages
-        if (msgKeys.length === 1 && (msgKeys[0] === "senderKeyDistributionMessage" || msgKeys[0] === "reactionMessage")) {
-          console.log(`[WA] ${connectionId} skip: utility message (${msgKeys[0]})`);
-          continue;
-        }
 
         const waMessageId: string | undefined = msg.key?.id;
         console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
