@@ -10,19 +10,18 @@ const router: IRouter = Router();
 router.get("/tickets/:ticketId/messages", authMiddleware, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.ticketId) ? req.params.ticketId[0] : req.params.ticketId;
   const ticketId = parseInt(rawId, 10);
-  const page = parseInt((req.query.page as string) || "1", 10);
-  const limit = 50;
-  const offset = (page - 1) * limit;
+  const limit = 100;
 
+  // Get last 100 messages ordered chronologically
   const messages = await db.select().from(messagesTable)
     .where(eq(messagesTable.ticketId, ticketId))
     .orderBy(messagesTable.createdAt)
     .limit(limit)
-    .offset(offset);
+    .offset(0);
 
   const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(messagesTable).where(eq(messagesTable.ticketId, ticketId));
 
-  res.json({ messages, total: count, hasMore: offset + limit < count });
+  res.json({ messages, total: count, hasMore: count > limit });
 });
 
 router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Promise<void> => {
@@ -63,7 +62,7 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
 
   broadcast("ticket_message", { ticketId, body, fromMe: true });
 
-  // Send via WhatsApp
+  // Send via WhatsApp and capture the waMessageId for deduplication
   try {
     const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));
     console.log(`[MSG] ticket=${ticketId} channel=${ticket?.channel} waId=${ticket?.whatsappId} contactId=${ticket?.contactId} isActive=${ticket?.whatsappId ? waManager.isActive(ticket.whatsappId) : false}`);
@@ -74,8 +73,14 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
         if (waManager.isActive(ticket.whatsappId)) {
           const jid = contact.number.includes("@") ? contact.number : `${contact.number}@s.whatsapp.net`;
           console.log(`[MSG] Sending WA message to jid=${jid} via connection ${ticket.whatsappId}`);
-          await waManager.sendTextMessage(ticket.whatsappId, jid, body);
-          console.log(`[MSG] WA message sent OK to ${jid}`);
+          const waMessageId = await waManager.sendTextMessage(ticket.whatsappId, jid, body);
+          if (waMessageId) {
+            // Update our DB record with the real WA message ID so deduplication works
+            await db.update(messagesTable).set({ waMessageId }).where(eq(messagesTable.id, message.id));
+            console.log(`[MSG] WA message sent OK to ${jid}, waMessageId=${waMessageId}`);
+          } else {
+            console.log(`[MSG] WA message sent to ${jid} (no waMessageId returned)`);
+          }
         } else {
           console.warn(`[MSG] WhatsApp session ${ticket.whatsappId} is NOT active — message saved to DB only`);
         }

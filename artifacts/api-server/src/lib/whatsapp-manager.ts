@@ -166,9 +166,19 @@ class WhatsappManager extends EventEmitter {
         if (jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: status`); continue; }
         // Skip @lid JIDs — these are internal WhatsApp Linked Device IDs, not real phone numbers
         if (jid.endsWith("@lid")) { console.log(`[WA] ${connectionId} skip: lid jid`); continue; }
-        // For notify type (real-time), skip fromMe — those were sent by us via CRM and already saved.
-        // For append type (history sync), accept fromMe — those are messages sent from phone/WhatsApp Web.
-        if (msg.key.fromMe && type === "notify") { console.log(`[WA] ${connectionId} skip: fromMe notify (already in DB)`); continue; }
+        // For fromMe=true + notify: check if waMessageId already in DB (sent by CRM → already saved).
+        // If NOT in DB, it was sent from the phone — process and save it.
+        // For fromMe=true + append: always process (history sync from phone/WhatsApp Web).
+        if (msg.key.fromMe && type === "notify") {
+          const waId = msg.key?.id;
+          if (waId) {
+            const [existing] = await db.select({ id: messagesTable.id })
+              .from(messagesTable).where(eq(messagesTable.waMessageId, waId)).limit(1);
+            if (existing) { console.log(`[WA] ${connectionId} skip: fromMe notify already in DB (${waId})`); continue; }
+          }
+          // No matching waMessageId → sent from phone, fall through to process
+          console.log(`[WA] ${connectionId} fromMe notify not in DB (waId=${waId}) → saving phone-sent message`);
+        }
 
         // Skip protocol/utility messages before processing body
         const UTILITY_KEYS = ["protocolMessage", "senderKeyDistributionMessage", "reactionMessage", "messageContextInfo"];
@@ -341,10 +351,11 @@ class WhatsappManager extends EventEmitter {
     this.sessions.delete(connectionId);
   }
 
-  async sendTextMessage(connectionId: number, jid: string, text: string): Promise<void> {
+  async sendTextMessage(connectionId: number, jid: string, text: string): Promise<string | undefined> {
     const session = this.sessions.get(connectionId);
     if (!session) throw new Error(`Sessão ${connectionId} não está ativa`);
-    await session.sock.sendMessage(jid, { text });
+    const result = await session.sock.sendMessage(jid, { text });
+    return result?.key?.id ?? undefined;
   }
 
   isActive(connectionId: number): boolean {
