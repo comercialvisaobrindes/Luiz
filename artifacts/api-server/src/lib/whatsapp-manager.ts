@@ -162,11 +162,13 @@ class WhatsappManager extends EventEmitter {
         if (!msg.message) { console.log(`[WA] ${connectionId} skip: no msg.message`); continue; }
         // Skip group messages and broadcast (@g.us, @broadcast)
         if (jid.endsWith("@g.us") || jid.endsWith("@broadcast")) { console.log(`[WA] ${connectionId} skip: group/broadcast`); continue; }
-        if (msg.key.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe`); continue; }
         // Skip status updates
         if (jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: status`); continue; }
         // Skip @lid JIDs — these are internal WhatsApp Linked Device IDs, not real phone numbers
         if (jid.endsWith("@lid")) { console.log(`[WA] ${connectionId} skip: lid jid`); continue; }
+        // For notify type (real-time), skip fromMe — those were sent by us via CRM and already saved.
+        // For append type (history sync), accept fromMe — those are messages sent from phone/WhatsApp Web.
+        if (msg.key.fromMe && type === "notify") { console.log(`[WA] ${connectionId} skip: fromMe notify (already in DB)`); continue; }
 
         // Skip protocol/utility messages before processing body
         const UTILITY_KEYS = ["protocolMessage", "senderKeyDistributionMessage", "reactionMessage", "messageContextInfo"];
@@ -235,20 +237,23 @@ class WhatsappManager extends EventEmitter {
           const isNewTicket = !existingTicket || existingTicket.status === "closed";
           let ticket = existingTicket;
 
+          const isSentByMe = !!msg.key.fromMe; // true = sent from phone/WhatsApp Web
+
           if (isNewTicket) {
             [ticket] = await db.insert(ticketsTable).values({
               contactId: contact.id,
               whatsappId: connectionId,
               channel: "whatsapp",
-              status: "pending",
+              status: isSentByMe ? "open" : "pending",
               lastMessage: body,
-              unreadMessages: 1,
+              unreadMessages: isSentByMe ? 0 : 1,
             }).returning();
           } else {
             await db.update(ticketsTable).set({
               lastMessage: body,
-              unreadMessages: (ticket!.unreadMessages || 0) + 1,
-              status: ticket!.status === "closed" ? "pending" : ticket!.status,
+              // Only increment unread for incoming messages from the customer
+              unreadMessages: isSentByMe ? (ticket!.unreadMessages || 0) : (ticket!.unreadMessages || 0) + 1,
+              status: isSentByMe ? (ticket!.status === "closed" ? "open" : ticket!.status) : (ticket!.status === "closed" ? "pending" : ticket!.status),
             }).where(eq(ticketsTable.id, ticket!.id));
           }
 
@@ -267,21 +272,21 @@ class WhatsappManager extends EventEmitter {
           await db.insert(messagesTable).values({
             ticketId: ticket!.id,
             body,
-            fromMe: false,
+            fromMe: isSentByMe,
             mediaType: mediaType || "chat",
             mediaUrl: mediaUrl || null,
             waMessageId: waMessageId || null,
-            read: false,
+            read: isSentByMe, // messages sent by us are already read
           });
 
           this.emit("message", connectionId, ticket!.id, body);
-          broadcast("ticket_message", { ticketId: ticket!.id, body, fromMe: false, contactName: contact.name });
-          if (isNewTicket) {
+          broadcast("ticket_message", { ticketId: ticket!.id, body, fromMe: isSentByMe, contactName: contact.name });
+          if (isNewTicket && !isSentByMe) {
             broadcast("ticket_new", { ticketId: ticket!.id, contactName: contact.name });
           }
 
-          // ── Chatbot auto-response ────────────────────────────────────
-          if (ticket!.status === "pending") {
+          // ── Chatbot auto-response — only for incoming customer messages ──
+          if (!isSentByMe && ticket!.status === "pending") {
             try {
               const activeBots = await db.select().from(chatbotsTable).where(eq(chatbotsTable.isActive, true));
               const matchingBot = activeBots.find((bot) => {

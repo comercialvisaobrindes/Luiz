@@ -200,4 +200,10 @@ router.patch("/tickets/:id/mark-unread", authMiddleware, async (req, res): Promi
   res.json({ success: true });
 });
 
+router.patch("/tickets/:id/mark-read", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  await db.update(ticketsTable).set({ unreadMessages: 0 }).where(eq(ticketsTable.id, id));
+  res.json({ success: true });
+});
+
 export default router;

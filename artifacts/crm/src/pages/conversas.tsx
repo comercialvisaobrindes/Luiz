@@ -6,7 +6,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquare, Send, Paperclip, Phone, ArrowLeftRight, X, Plus,
-  Smile, ChevronRight, Calendar, FileText, Tag, Zap, BellOff, Eye, MoreVertical,
+  Smile, ChevronRight, Calendar, FileText, Zap, BellOff, Eye, MoreVertical,
   CheckCheck, Clock, Users, Inbox, XCircle, UserCheck, Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -212,7 +212,8 @@ export default function Conversas() {
   const [showInfo, setShowInfo] = useState(false);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; msgId: number } | null>(null);
+  const [showTicketMenu, setShowTicketMenu] = useState(false);
+  const [spyMode, setSpyMode] = useState(false);
   const queryClient = useQueryClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<number | null>(null);
@@ -325,7 +326,21 @@ export default function Conversas() {
   const markUnread = async (ticketId: number) => {
     await authFetch(`/tickets/${ticketId}/mark-unread`, { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
-    setCtxMenu(null);
+    setShowTicketMenu(false);
+  };
+
+  const markRead = async (ticketId: number) => {
+    await authFetch(`/tickets/${ticketId}/mark-read`, { method: "PATCH" });
+    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+  };
+
+  const openTicket = (ticketId: number) => {
+    setSelectedId(ticketId);
+    setShowInfo(false);
+    setShowTicketMenu(false);
+    if (!spyMode) {
+      markRead(ticketId);
+    }
   };
 
   const handleTabChange = (t: StatusTab) => {
@@ -343,23 +358,7 @@ export default function Conversas() {
   };
 
   return (
-    <div className="flex h-full bg-[#0d0f10]" onClick={() => ctxMenu && setCtxMenu(null)}>
-
-      {/* Context Menu */}
-      {ctxMenu && selectedId && (
-        <div
-          className="fixed z-[200] bg-[#1a1c1e] border border-white/10 rounded-xl shadow-2xl py-1 min-w-[200px]"
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          onClick={e => e.stopPropagation()}
-        >
-          <button onClick={() => markUnread(selectedId)} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
-            <BellOff className="h-3.5 w-3.5 text-zinc-500" /> Marcar como não lida
-          </button>
-          <button onClick={() => setCtxMenu(null)} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
-            <Eye className="h-3.5 w-3.5 text-zinc-500" /> Espiar mensagem
-          </button>
-        </div>
-      )}
+    <div className="flex h-full bg-[#0d0f10]" onClick={() => showTicketMenu && setShowTicketMenu(false)}>
 
       {/* Transfer modal */}
       {showTransfer && selectedId && (
@@ -442,7 +441,7 @@ export default function Conversas() {
               return (
                 <button
                   key={ticket.id}
-                  onClick={() => { setSelectedId(ticket.id); setShowInfo(false); }}
+                  onClick={() => openTicket(ticket.id)}
                   className={cn(
                     "w-full flex items-start gap-3 px-3 py-3 border-b border-white/5 hover:bg-white/[0.03] transition-colors text-left",
                     isSelected && "bg-white/5",
@@ -539,6 +538,36 @@ export default function Conversas() {
                     Reabrir
                   </button>
                 )}
+                {/* Ticket-level menu (Marcar como não lida / Espiar) */}
+                <div className="relative">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setShowTicketMenu(v => !v); }}
+                    className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+                    title="Mais opções"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+                  {showTicketMenu && (
+                    <div
+                      className="absolute right-0 top-9 z-[200] bg-[#1a1c1e] border border-white/10 rounded-xl shadow-2xl py-1 min-w-[210px]"
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <button
+                        onClick={() => markUnread(selectedId!)}
+                        className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left"
+                      >
+                        <BellOff className="h-3.5 w-3.5 text-zinc-500" /> Marcar como não lida
+                      </button>
+                      <button
+                        onClick={() => { setSpyMode(v => !v); setShowTicketMenu(false); }}
+                        className={cn("w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors text-left", spyMode ? "text-[#22c55e] hover:bg-[#22c55e]/5" : "text-zinc-300 hover:bg-white/5 hover:text-white")}
+                      >
+                        <Eye className={cn("h-3.5 w-3.5", spyMode ? "text-[#22c55e]" : "text-zinc-500")} />
+                        {spyMode ? "Modo espiar ativado" : "Espiar (sem marcar lida)"}
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button onClick={() => setShowInfo(!showInfo)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors">
                   <ChevronRight className={cn("h-4 w-4 transition-transform", showInfo && "rotate-180")} />
                 </button>
@@ -559,31 +588,22 @@ export default function Conversas() {
               {msgList.map((msg: any) => (
                 <div
                   key={msg.id}
-                  className={cn("flex group", msg.fromMe ? "justify-end" : "justify-start")}
-                  onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, msgId: msg.id }); }}
+                  className={cn("flex", msg.fromMe ? "justify-end" : "justify-start")}
                 >
-                  <div className="relative">
-                    <div className={cn(
-                      "max-w-[72%] rounded-2xl px-3 py-2 text-sm cursor-default relative",
-                      msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm"
-                    )}>
-                      {msg.mediaType && msg.mediaType !== "chat" && msg.mediaType !== "text" && (
-                        <div className={cn("text-xs mb-1 font-medium opacity-75", msg.fromMe ? "text-black/60" : "text-zinc-400")}>
-                          [{msg.mediaType}]
-                        </div>
-                      )}
-                      <span className="break-words">{msg.body}</span>
-                      <span className={cn("text-[10px] ml-2 whitespace-nowrap inline-flex items-center gap-0.5", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
-                        {timeStr(msg.createdAt)}
-                        {msg.fromMe && <CheckCheck className="h-3 w-3 ml-0.5" />}
-                      </span>
-                    </div>
-                    <button
-                      className={cn("absolute top-1 opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 flex items-center justify-center rounded bg-black/30 text-zinc-400 hover:text-white", msg.fromMe ? "-left-6" : "-right-6")}
-                      onClick={(e) => { e.stopPropagation(); setCtxMenu({ x: e.clientX, y: e.clientY, msgId: msg.id }); }}
-                    >
-                      <MoreVertical className="h-3 w-3" />
-                    </button>
+                  <div className={cn(
+                    "max-w-[72%] rounded-2xl px-3 py-2 text-sm cursor-default",
+                    msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm"
+                  )}>
+                    {msg.mediaType && msg.mediaType !== "chat" && msg.mediaType !== "text" && (
+                      <div className={cn("text-xs mb-1 font-medium opacity-75", msg.fromMe ? "text-black/60" : "text-zinc-400")}>
+                        [{msg.mediaType}]
+                      </div>
+                    )}
+                    <span className="break-words">{msg.body}</span>
+                    <span className={cn("text-[10px] ml-2 whitespace-nowrap inline-flex items-center gap-0.5", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
+                      {timeStr(msg.createdAt)}
+                      {msg.fromMe && <CheckCheck className="h-3 w-3 ml-0.5" />}
+                    </span>
                   </div>
                 </div>
               ))}
