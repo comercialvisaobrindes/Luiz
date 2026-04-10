@@ -17,6 +17,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   UserCog,
+  Inbox,
+  Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +26,8 @@ const NAV_ITEMS = [
   { href: "/", label: "Início", icon: Home, exact: true },
   { href: "/relatorios", label: "Relatórios", icon: BarChart2 },
   { href: "/conversas", label: "Conversas", icon: MessageSquare },
+  { href: "/filas", label: "Filas", icon: Inbox },
+  { href: "/chatbots", label: "Chatbots", icon: Bot },
   { href: "/crm", label: "CRM", icon: Briefcase },
   { href: "/contatos", label: "Contatos", icon: Users },
   { href: "/agenda", label: "Agenda", icon: Calendar },

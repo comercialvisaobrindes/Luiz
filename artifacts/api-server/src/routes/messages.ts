@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { db, messagesTable, ticketsTable, activityTable, contactsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 import { waManager } from "../lib/whatsapp-manager";
+import { broadcast } from "../lib/sse";
 
 const router: IRouter = Router();
 
@@ -58,6 +59,8 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
     userId,
     ticketId,
   });
+
+  broadcast("ticket_message", { ticketId, body, fromMe: true });
 
   // Send via WhatsApp if the ticket has a WhatsApp connection
   const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));

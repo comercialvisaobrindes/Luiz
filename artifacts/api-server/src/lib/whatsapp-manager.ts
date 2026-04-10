@@ -2,8 +2,9 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable } from "@workspace/db";
+import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
+import { broadcast } from "./sse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const AUTH_BASE = path.resolve("/tmp/whatsapp-auth");
@@ -139,11 +140,19 @@ class WhatsappManager extends EventEmitter {
         // Skip status updates
         if (jid === "status@broadcast") continue;
 
+        // Determine message body and type
+        let mediaType = "chat";
+        let mediaUrl: string | null = null;
         const body =
           msg.message.conversation ||
           msg.message.extendedTextMessage?.text ||
           msg.message.imageMessage?.caption ||
           msg.message.videoMessage?.caption ||
+          (msg.message.imageMessage ? (mediaType = "image", "[imagem]") : null) ||
+          (msg.message.videoMessage ? (mediaType = "video", "[vídeo]") : null) ||
+          (msg.message.audioMessage ? (mediaType = "audio", "[áudio]") : null) ||
+          (msg.message.documentMessage ? (mediaType = "document", "[documento]") : null) ||
+          (msg.message.stickerMessage ? (mediaType = "sticker", "[figurinha]") : null) ||
           "[mídia]";
 
         // Normalize JID: handle @lid (linked devices) and @s.whatsapp.net
@@ -165,13 +174,16 @@ class WhatsappManager extends EventEmitter {
           }
 
           // Find open ticket or create one
-          let [ticket] = await db.select().from(ticketsTable)
+          const [existingTicket] = await db.select().from(ticketsTable)
             .where(and(
               eq(ticketsTable.contactId, contact.id),
               eq(ticketsTable.whatsappId, connectionId),
             ));
 
-          if (!ticket || ticket.status === "closed") {
+          const isNewTicket = !existingTicket || existingTicket.status === "closed";
+          let ticket = existingTicket;
+
+          if (isNewTicket) {
             [ticket] = await db.insert(ticketsTable).values({
               contactId: contact.id,
               whatsappId: connectionId,
@@ -183,9 +195,9 @@ class WhatsappManager extends EventEmitter {
           } else {
             await db.update(ticketsTable).set({
               lastMessage: body,
-              unreadMessages: (ticket.unreadMessages || 0) + 1,
-              status: ticket.status === "closed" ? "pending" : ticket.status,
-            }).where(eq(ticketsTable.id, ticket.id));
+              unreadMessages: (ticket!.unreadMessages || 0) + 1,
+              status: ticket!.status === "closed" ? "pending" : ticket!.status,
+            }).where(eq(ticketsTable.id, ticket!.id));
           }
 
           // Save message
@@ -193,11 +205,57 @@ class WhatsappManager extends EventEmitter {
             ticketId: ticket.id,
             body,
             fromMe: false,
-            mediaType: "chat",
+            mediaType: mediaType || "chat",
+            mediaUrl: mediaUrl || null,
             read: false,
           });
 
           this.emit("message", connectionId, ticket.id, body);
+          broadcast("ticket_message", { ticketId: ticket.id, body, fromMe: false, contactName: contact.name });
+          if (isNewTicket) {
+            broadcast("ticket_new", { ticketId: ticket.id, contactName: contact.name });
+          }
+
+          // ── Chatbot auto-response ────────────────────────────────────
+          if (ticket.status === "pending") {
+            try {
+              const activeBots = await db.select().from(chatbotsTable).where(eq(chatbotsTable.isActive, true));
+              const matchingBot = activeBots.find((bot) => {
+                if (!bot.greetingMessage) return false;
+                if (bot.triggerType === "all") return true;
+                if (bot.triggerType === "keyword" && bot.triggerKeyword) {
+                  return body.toLowerCase().includes(bot.triggerKeyword.toLowerCase());
+                }
+                return false;
+              });
+
+              if (matchingBot?.greetingMessage) {
+                const session = this.sessions.get(connectionId);
+                const botBody = matchingBot.greetingMessage;
+                setTimeout(async () => {
+                  try {
+                    await db.insert(messagesTable).values({
+                      ticketId: ticket.id,
+                      body: botBody,
+                      fromMe: true,
+                      mediaType: "chat",
+                      read: true,
+                    });
+                    await db.update(ticketsTable).set({ lastMessage: botBody }).where(eq(ticketsTable.id, ticket.id));
+                    if (session) {
+                      await session.sock.sendMessage(jid, { text: botBody });
+                    }
+                    broadcast("ticket_message", { ticketId: ticket.id, body: botBody, fromMe: true });
+                    console.log(`[Chatbot] Auto-responded to ticket ${ticket.id}: "${botBody.slice(0, 40)}..."`);
+                  } catch (e) {
+                    console.error("[Chatbot] Auto-response error:", (e as Error)?.message);
+                  }
+                }, 1500);
+              }
+            } catch (e) {
+              console.error("[Chatbot] Error checking bots:", (e as Error)?.message);
+            }
+          }
         } catch (e) {
           console.error("[WA] Error processing message", e);
         }

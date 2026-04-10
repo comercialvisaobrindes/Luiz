@@ -12,9 +12,11 @@ import ticketsRouter from "./tickets";
 import messagesRouter from "./messages";
 import dashboardRouter from "./dashboard";
 import settingsRouter from "./settings";
+import eventsRouter from "./events";
 
 const router: IRouter = Router();
 
+router.use(eventsRouter);
 router.use(healthRouter);
 router.use(authRouter);
 router.use(usersRouter);

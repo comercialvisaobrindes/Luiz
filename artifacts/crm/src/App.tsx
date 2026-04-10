@@ -19,6 +19,8 @@ import DatabasePage from "@/pages/database";
 import Webhooks from "@/pages/webhooks";
 import Configuracoes from "@/pages/configuracoes";
 import Users from "@/pages/users";
+import Queues from "@/pages/queues";
+import Chatbots from "@/pages/chatbots";
 
 const queryClient = new QueryClient();
 
@@ -78,6 +80,12 @@ function Router() {
         </Route>
         <Route path="/users">
           <ProtectedRoute component={Users} />
+        </Route>
+        <Route path="/filas">
+          <ProtectedRoute component={Queues} />
+        </Route>
+        <Route path="/chatbots">
+          <ProtectedRoute component={Chatbots} />
         </Route>
         <Route component={NotFound} />
       </Switch>

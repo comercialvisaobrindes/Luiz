@@ -1,5 +1,5 @@
 import { Router, IRouter } from "express";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 
@@ -47,7 +47,7 @@ router.get("/tickets", authMiddleware, async (req, res): Promise<void> => {
     ? db.select().from(ticketsTable).where(and(...conditions))
     : db.select().from(ticketsTable);
 
-  const tickets = await baseQuery.orderBy(ticketsTable.updatedAt).limit(limitNum).offset(offset);
+  const tickets = await baseQuery.orderBy(desc(ticketsTable.updatedAt)).limit(limitNum).offset(offset);
 
   const countCondition = conditions.length > 0 ? and(...conditions) : undefined;
   const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(countCondition);

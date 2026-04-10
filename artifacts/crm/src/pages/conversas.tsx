@@ -1,11 +1,31 @@
-import { useState, useRef, useEffect, useCallback } from "react";
-import { useLocation } from "wouter";
-import { useListTickets, useListMessages, useSendMessage, useCloseTicket, getListMessagesQueryKey, getListTicketsQueryKey, useListQuickReplies } from "@workspace/api-client-react";
+import { useState, useRef, useEffect } from "react";
+import {
+  useListTickets, useListMessages, useSendMessage, useListQuickReplies, useListUsers, useListQueues,
+  getListMessagesQueryKey, getListTicketsQueryKey,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, MessageSquare, Send, Paperclip, Phone, ShoppingCart, Upload, ArrowLeftRight, X, Plus, Smile, ChevronRight, Calendar, FileText, Tag, Zap, BellOff, Eye, MoreVertical } from "lucide-react";
+import {
+  Search, MessageSquare, Send, Paperclip, Phone, ArrowLeftRight, X, Plus,
+  Smile, ChevronRight, Calendar, FileText, Tag, Zap, BellOff, Eye, MoreVertical,
+  CheckCheck, Clock, Users, Inbox, XCircle, UserCheck, Bot,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Tab = "todos" | "nao-lidas" | "grupos";
+type StatusTab = "pending" | "open" | "closed";
+
+const TOKEN = () => localStorage.getItem("crm_token") || "";
+const API = (path: string) => `/api${path}`;
+
+function authFetch(path: string, init: RequestInit = {}) {
+  return fetch(API(path), {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${TOKEN()}`,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+}
 
 function timeStr(date: string) {
   try {
@@ -18,24 +38,13 @@ function timeStr(date: string) {
   } catch { return ""; }
 }
 
-function CheckMarks() {
-  return <span className="text-[#22c55e] text-[10px] ml-0.5">✓✓</span>;
-}
-
-/** Avatar with profile photo fallback */
 function ContactAvatar({ contactId, name, size = "md", unread = false }: { contactId?: number; name: string; size?: "sm" | "md" | "lg"; unread?: boolean }) {
   const [imgFailed, setImgFailed] = useState(false);
   const sizeClass = size === "sm" ? "h-7 w-7 text-xs" : size === "lg" ? "h-16 w-16 text-2xl" : "h-9 w-9 text-sm";
-
   if (contactId && !imgFailed) {
     return (
       <div className={cn("rounded-full overflow-hidden flex-shrink-0 bg-[#22c55e]/20", sizeClass)}>
-        <img
-          src={`/api/contacts/${contactId}/profile-picture`}
-          alt={name}
-          className="w-full h-full object-cover"
-          onError={() => setImgFailed(true)}
-        />
+        <img src={`/api/contacts/${contactId}/profile-picture`} alt={name} className="w-full h-full object-cover" onError={() => setImgFailed(true)} />
       </div>
     );
   }
@@ -46,205 +55,318 @@ function ContactAvatar({ contactId, name, size = "md", unread = false }: { conta
   );
 }
 
-/** Message context menu */
-interface ContextMenuProps { x: number; y: number; msgId: number; ticketId: number; onClose: () => void; }
-function MessageContextMenu({ x, y, msgId, ticketId, onClose }: ContextMenuProps) {
-  const token = localStorage.getItem("crm_token");
-  const menuRef = useRef<HTMLDivElement>(null);
+/** Transfer Modal */
+function TransferModal({ ticketId, onClose, onTransferred }: { ticketId: number; onClose: () => void; onTransferred: () => void }) {
+  const { data: usersData } = useListUsers();
+  const { data: queuesData } = useListQueues();
+  const users: any[] = (usersData as any) || [];
+  const queues: any[] = (queuesData as any) || [];
+  const [mode, setMode] = useState<"agent" | "queue">("agent");
+  const [selected, setSelected] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose(); };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [onClose]);
-
-  const markUnread = async () => {
-    await fetch(`/api/tickets/${ticketId}/mark-unread`, {
-      method: "PATCH",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    });
-    onClose();
-  };
-
-  const spyMessage = () => {
+  const handleTransfer = async () => {
+    if (!selected) return;
+    setLoading(true);
+    const body = mode === "agent" ? { userId: selected, status: "open" } : { queueId: selected };
+    await authFetch(`/tickets/${ticketId}`, { method: "PATCH", body: JSON.stringify(body) });
+    setLoading(false);
+    onTransferred();
     onClose();
   };
 
   return (
-    <div
-      ref={menuRef}
-      className="fixed z-[200] bg-[#1a1c1e] border border-white/10 rounded-xl shadow-2xl py-1 min-w-[200px]"
-      style={{ left: x, top: y }}
-    >
-      <button onClick={markUnread} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
-        <BellOff className="h-3.5 w-3.5 text-zinc-500" />
-        Marcar como não lida
-      </button>
-      <button onClick={spyMessage} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
-        <Eye className="h-3.5 w-3.5 text-zinc-500" />
-        Espiar mensagem
-      </button>
-    </div>
-  );
-}
-
-interface InfoPanelProps { contact: any; onClose: () => void; }
-function InfoPanel({ contact, onClose }: InfoPanelProps) {
-  const [notes, setNotes] = useState("");
-  const [schedDate, setSchedDate] = useState("");
-  const [schedTime, setSchedTime] = useState("");
-  const [schedDesc, setSchedDesc] = useState("");
-  const name = contact?.name || contact?.number || "";
-
-  return (
-    <div className="w-[280px] flex-shrink-0 border-l border-white/5 bg-[#111214] flex flex-col overflow-y-auto">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
-        <h3 className="text-sm font-semibold text-white">Informações</h3>
-        <button onClick={onClose} className="text-zinc-400 hover:text-white"><X className="h-4 w-4" /></button>
-      </div>
-      <div className="flex flex-col items-center py-5 px-4 border-b border-white/5">
-        <div className="mb-2">
-          <ContactAvatar contactId={contact?.id} name={name} size="lg" />
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[400px] shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+          <h2 className="font-bold text-white text-base">Transferir Conversa</h2>
+          <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold text-white">{name}</span>
-          <ChevronRight className="h-3.5 w-3.5 text-zinc-600" />
-        </div>
-        <div className="text-xs text-zinc-500 mt-0.5">Último contato: {timeStr(new Date().toISOString())}</div>
-      </div>
-      <div className="px-4 py-3 border-b border-white/5 space-y-2.5">
-        <div><div className="text-xs text-zinc-500 mb-0.5">Telefone</div><div className="text-sm text-white">{contact?.number || "—"}</div></div>
-        <div><div className="text-xs text-zinc-500 mb-0.5">E-mail</div><div className="text-sm text-white">{contact?.email || "—"}</div></div>
-        <div><div className="text-xs text-zinc-500 mb-0.5">Origem</div><div className="text-sm text-white font-medium">WhatsApp</div></div>
-        <div>
-          <div className="text-xs text-zinc-500 mb-1.5">Tags</div>
-          <button className="text-xs px-2.5 py-1 border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:text-white hover:border-zinc-400 transition-colors">+ Adicionar</button>
-        </div>
-      </div>
-      <div className="px-4 py-3 border-b border-white/5">
-        <div className="flex items-center gap-1.5 mb-2">
-          <Calendar className="h-3.5 w-3.5 text-zinc-400" />
-          <span className="text-xs font-semibold text-white">Agendamentos</span>
-        </div>
-        <div className="text-xs text-zinc-600 mb-2 italic">Nenhum agendamento</div>
-        <div className="space-y-1.5">
-          <div className="flex gap-1.5">
-            <input type="date" className="flex-1 bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-300 outline-none" value={schedDate} onChange={e => setSchedDate(e.target.value)} />
-            <input type="time" className="w-20 bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-300 outline-none" value={schedTime} onChange={e => setSchedTime(e.target.value)} />
+        <div className="p-5">
+          <div className="flex gap-2 mb-4">
+            <button onClick={() => { setMode("agent"); setSelected(null); }} className={cn("flex-1 py-2 rounded-lg text-sm font-medium transition-colors", mode === "agent" ? "bg-[#22c55e] text-black" : "bg-zinc-800 text-zinc-400 hover:text-white")}>
+              <Users className="h-4 w-4 inline mr-1.5" />Agente
+            </button>
+            <button onClick={() => { setMode("queue"); setSelected(null); }} className={cn("flex-1 py-2 rounded-lg text-sm font-medium transition-colors", mode === "queue" ? "bg-[#22c55e] text-black" : "bg-zinc-800 text-zinc-400 hover:text-white")}>
+              <Inbox className="h-4 w-4 inline mr-1.5" />Fila
+            </button>
           </div>
-          <div className="flex gap-1.5">
-            <input className="flex-1 bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none" placeholder="Descrição" value={schedDesc} onChange={e => setSchedDesc(e.target.value)} />
-            <button onClick={() => { if (schedDate) { setSchedDate(""); setSchedTime(""); setSchedDesc(""); } }} className="h-7 w-7 flex items-center justify-center bg-[#22c55e] rounded text-black hover:bg-[#16a34a] transition-colors flex-shrink-0">
-              <Plus className="h-3.5 w-3.5" />
+          <div className="space-y-1.5 max-h-52 overflow-y-auto">
+            {mode === "agent" && users.map((u: any) => (
+              <button key={u.id} onClick={() => setSelected(u.id)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors", selected === u.id ? "bg-[#22c55e]/10 border border-[#22c55e]/30" : "hover:bg-white/5 border border-transparent")}>
+                <div className="h-8 w-8 rounded-full bg-[#22c55e]/10 flex items-center justify-center text-[#22c55e] font-bold text-sm flex-shrink-0">{u.name.charAt(0)}</div>
+                <div><div className="text-sm font-medium text-white">{u.name}</div><div className="text-xs text-zinc-500">{u.profile}</div></div>
+                <div className={cn("h-2 w-2 rounded-full ml-auto flex-shrink-0", u.status === "online" ? "bg-[#22c55e]" : u.status === "busy" ? "bg-yellow-400" : "bg-zinc-500")} />
+              </button>
+            ))}
+            {mode === "queue" && queues.map((q: any) => (
+              <button key={q.id} onClick={() => setSelected(q.id)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors", selected === q.id ? "bg-[#22c55e]/10 border border-[#22c55e]/30" : "hover:bg-white/5 border border-transparent")}>
+                <div className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: q.color || "#22c55e" }} />
+                <div className="text-sm font-medium text-white">{q.name}</div>
+              </button>
+            ))}
+            {((mode === "agent" && users.length === 0) || (mode === "queue" && queues.length === 0)) && (
+              <div className="text-center text-xs text-zinc-500 py-4">Nenhum {mode === "agent" ? "agente" : "fila"} disponível</div>
+            )}
+          </div>
+          <div className="flex gap-2 mt-4">
+            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700">Cancelar</button>
+            <button onClick={handleTransfer} disabled={!selected || loading} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
+              {loading ? "Transferindo..." : "Confirmar"}
             </button>
           </div>
         </div>
       </div>
-      <div className="px-4 py-3">
-        <div className="flex items-center gap-1.5 mb-2">
-          <FileText className="h-3.5 w-3.5 text-zinc-400" />
-          <span className="text-xs font-semibold text-white">Anotações</span>
-        </div>
-        <textarea className="w-full bg-[#1a1c1e] border border-white/5 rounded-lg px-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none resize-none h-24 focus:border-[#22c55e]/40" placeholder="Adicione anotações sobre este contato..." value={notes} onChange={e => setNotes(e.target.value)} />
-        <button className="mt-2 w-full py-1.5 bg-[#22c55e] text-black text-xs font-medium rounded-lg hover:bg-[#16a34a] transition-colors">Salvar</button>
-      </div>
     </div>
   );
 }
 
+/** InfoPanel */
+function InfoPanel({ ticket, onClose }: { ticket: any; onClose: () => void }) {
+  const contact = ticket?.contact;
+  const [tab, setTab] = useState<"contact" | "notes">("contact");
+  const [notes, setNotes] = useState(() => {
+    try { return localStorage.getItem(`ticket_notes_${ticket?.id}`) || ""; } catch { return ""; }
+  });
+  const [saved, setSaved] = useState(false);
+  const name = contact?.name || contact?.number || "";
+
+  const saveNotes = () => {
+    localStorage.setItem(`ticket_notes_${ticket?.id}`, notes);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <div className="w-[275px] flex-shrink-0 border-l border-white/5 bg-[#111214] flex flex-col overflow-y-auto">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
+        <div className="flex gap-2">
+          <button onClick={() => setTab("contact")} className={cn("text-xs font-medium px-2 py-1 rounded-md transition-colors", tab === "contact" ? "text-white bg-white/10" : "text-zinc-500 hover:text-white")}>Contato</button>
+          <button onClick={() => setTab("notes")} className={cn("text-xs font-medium px-2 py-1 rounded-md transition-colors", tab === "notes" ? "text-white bg-white/10" : "text-zinc-500 hover:text-white")}>Notas</button>
+        </div>
+        <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
+      </div>
+
+      {tab === "contact" && (
+        <>
+          <div className="flex flex-col items-center py-5 px-4 border-b border-white/5">
+            <ContactAvatar contactId={contact?.id} name={name} size="lg" />
+            <div className="text-sm font-semibold text-white mt-2">{name}</div>
+            <div className="text-xs text-zinc-500 mt-0.5">{ticket?.channel === "whatsapp" ? "WhatsApp" : ticket?.channel}</div>
+            {ticket?.queue && <div className="mt-1.5 text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: (ticket.queue.color || "#22c55e") + "20", color: ticket.queue.color || "#22c55e" }}>{ticket.queue.name}</div>}
+          </div>
+          <div className="px-4 py-3 border-b border-white/5 space-y-3">
+            <div><div className="text-xs text-zinc-500 mb-0.5">Telefone</div><div className="text-sm text-white">{contact?.number || "—"}</div></div>
+            <div><div className="text-xs text-zinc-500 mb-0.5">E-mail</div><div className="text-sm text-white">{contact?.email || "—"}</div></div>
+            <div><div className="text-xs text-zinc-500 mb-0.5">Agente</div><div className="text-sm text-white">{ticket?.user?.name || "Não atribuído"}</div></div>
+            <div>
+              <div className="text-xs text-zinc-500 mb-1.5">Tags</div>
+              <button className="text-xs px-2.5 py-1 border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:text-white hover:border-zinc-400 transition-colors flex items-center gap-1">
+                <Plus className="h-3 w-3" /> Adicionar tag
+              </button>
+            </div>
+          </div>
+          <div className="px-4 py-3">
+            <div className="flex items-center gap-1.5 mb-2">
+              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+              <span className="text-xs font-semibold text-white">Agendamentos</span>
+            </div>
+            <div className="text-xs text-zinc-600 italic">Nenhum agendamento</div>
+          </div>
+        </>
+      )}
+
+      {tab === "notes" && (
+        <div className="px-4 py-4 flex-1 flex flex-col">
+          <div className="flex items-center gap-1.5 mb-2">
+            <FileText className="h-3.5 w-3.5 text-zinc-400" />
+            <span className="text-xs font-semibold text-white">Anotações internas</span>
+          </div>
+          <p className="text-xs text-zinc-600 mb-3">Visível apenas para agentes</p>
+          <textarea
+            className="flex-1 min-h-[180px] w-full bg-[#1a1c1e] border border-white/5 rounded-lg px-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none resize-none focus:border-[#22c55e]/40 transition-colors"
+            placeholder="Adicione anotações sobre esta conversa..."
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+          />
+          <button onClick={saveNotes} className={cn("mt-2 w-full py-1.5 text-xs font-medium rounded-lg transition-colors", saved ? "bg-[#22c55e]/20 text-[#22c55e]" : "bg-[#22c55e] text-black hover:bg-[#16a34a]")}>
+            {saved ? "✓ Salvo" : "Salvar"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const STATUS_TABS: { id: StatusTab; label: string; icon: any; color: string }[] = [
+  { id: "pending", label: "Pendentes", icon: Clock, color: "text-yellow-400" },
+  { id: "open", label: "Atendendo", icon: CheckCheck, color: "text-[#22c55e]" },
+  { id: "closed", label: "Encerrados", icon: XCircle, color: "text-zinc-500" },
+];
+
 export default function Conversas() {
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<Tab>("todos");
+  const [statusTab, setStatusTab] = useState<StatusTab>("pending");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [showInfo, setShowInfo] = useState(false);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; msgId: number } | null>(null);
-  const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const selectedIdRef = useRef<number | null>(null);
+
+  // Keep ref in sync with state
+  useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
+
+  // SSE connection for real-time updates
+  useEffect(() => {
+    const token = TOKEN();
+    if (!token) return;
+    let es: EventSource | null = null;
+    let retryTimeout: ReturnType<typeof setTimeout>;
+
+    const connect = () => {
+      es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+      es.addEventListener("ticket_message", (e) => {
+        const data = JSON.parse((e as MessageEvent).data);
+        queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+        if (data.ticketId === selectedIdRef.current) {
+          queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(data.ticketId) });
+        }
+      });
+      es.addEventListener("ticket_new", () => {
+        queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+      });
+      es.onerror = () => {
+        es?.close();
+        retryTimeout = setTimeout(connect, 5000);
+      };
+    };
+
+    connect();
+    return () => { es?.close(); clearTimeout(retryTimeout); };
+  }, [queryClient]);
 
   const { data: quickRepliesData } = useListQuickReplies();
   const allQuickReplies: any[] = (quickRepliesData as any) || [];
-
   const qrFilter = message.startsWith("/") ? message.slice(1).toLowerCase() : "";
   const filteredQR = showQuickReplies
     ? allQuickReplies.filter((r: any) => !qrFilter || r.shortcut.toLowerCase().includes(qrFilter) || r.message.toLowerCase().includes(qrFilter))
     : [];
 
-  const { data: ticketsData } = useListTickets({ pageNumber: "1", pageSize: "50" }, { query: { refetchInterval: 5000 } });
-  const rawTickets = (ticketsData as any);
+  // Fetch tickets for current status tab
+  const { data: ticketsData, isLoading: ticketsLoading } = useListTickets(
+    { status: statusTab, limit: 50 },
+    { query: { refetchInterval: 8000 } }
+  );
+  const rawTickets = ticketsData as any;
   const ticketList: any[] = rawTickets?.tickets || rawTickets?.data || (Array.isArray(rawTickets) ? rawTickets : []);
 
-  const { data: messagesData } = useListMessages(selectedId!, undefined, { query: { enabled: selectedId !== null, refetchInterval: selectedId !== null ? 3000 : false } });
-  const rawMsgs = (messagesData as any);
+  // Count all statuses for badges
+  const { data: pendingData } = useListTickets({ status: "pending", limit: 1 }, { query: { refetchInterval: 10000 } });
+  const { data: openData } = useListTickets({ status: "open", limit: 1 }, { query: { refetchInterval: 10000 } });
+  const pendingCount = (pendingData as any)?.total || 0;
+  const openCount = (openData as any)?.total || 0;
+
+  const { data: messagesData } = useListMessages(selectedId!, undefined, {
+    query: { enabled: selectedId !== null, refetchInterval: selectedId !== null ? 5000 : false }
+  });
+  const rawMsgs = messagesData as any;
   const msgList: any[] = rawMsgs?.messages || rawMsgs?.data || (Array.isArray(rawMsgs) ? rawMsgs : []);
 
   const sendMsg = useSendMessage();
-  const closeTicket = useCloseTicket();
-
   const selectedTicket = ticketList.find((t: any) => t.id === selectedId);
 
-  // Count unread
-  const totalUnread = ticketList.filter((t: any) => t.unreadMessages > 0).length;
-
   const filtered = ticketList.filter((t: any) => {
+    if (!search) return true;
     const name = t.contact?.name || t.contact?.number || "";
-    if (search && !name.toLowerCase().includes(search.toLowerCase()) && !name.includes(search)) return false;
-    if (tab === "nao-lidas" && t.unreadMessages === 0) return false;
-    return true;
+    return name.toLowerCase().includes(search.toLowerCase());
   });
 
-  // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgList.length]);
 
   const handleSend = async () => {
     if (!message.trim() || !selectedId) return;
-    await sendMsg.mutateAsync({ ticketId: selectedId, data: { body: message, fromMe: true, mediaUrl: "" } });
+    await sendMsg.mutateAsync({ ticketId: selectedId, data: { body: message, fromMe: true, mediaUrl: "" } } as any);
     queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
+    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
     setMessage("");
     setShowQuickReplies(false);
   };
 
-  const handleMessageChange = (v: string) => {
-    setMessage(v);
-    setShowQuickReplies(v.startsWith("/"));
-  };
-
-  const applyQuickReply = (msg: string) => {
-    setMessage(msg);
-    setShowQuickReplies(false);
+  const handleAccept = async () => {
+    if (!selectedId) return;
+    await authFetch(`/tickets/${selectedId}/accept`, { method: "PATCH" });
+    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+    setStatusTab("open");
+    setSelectedId(null);
   };
 
   const handleClose = async () => {
     if (!selectedId || !confirm("Encerrar esta conversa?")) return;
-    await closeTicket.mutateAsync({ id: selectedId } as any);
+    await authFetch(`/tickets/${selectedId}/close`, { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
     setSelectedId(null);
-  };
-
-  const handleTabChange = (t: Tab) => {
-    setTab(t);
-    setSelectedId(null); // Fechar conversa ao trocar aba
     setShowInfo(false);
   };
 
-  const handleMsgContextMenu = (e: React.MouseEvent, msgId: number) => {
-    e.preventDefault();
-    setCtxMenu({ x: e.clientX, y: e.clientY, msgId });
+  const handleReopen = async () => {
+    if (!selectedId) return;
+    await authFetch(`/tickets/${selectedId}/reopen`, { method: "PATCH" });
+    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+    setStatusTab("open");
+    setSelectedId(null);
+  };
+
+  const markUnread = async (ticketId: number) => {
+    await authFetch(`/tickets/${ticketId}/mark-unread`, { method: "PATCH" });
+    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+    setCtxMenu(null);
+  };
+
+  const handleTabChange = (t: StatusTab) => {
+    setStatusTab(t);
+    setSelectedId(null);
+    setShowInfo(false);
+  };
+
+  const applyQuickReply = (msg: string) => { setMessage(msg); setShowQuickReplies(false); };
+
+  const tabCount = (tab: StatusTab) => {
+    if (tab === "pending") return pendingCount;
+    if (tab === "open") return openCount;
+    return 0;
   };
 
   return (
-    <div className="flex h-full bg-[#0d0f10]">
+    <div className="flex h-full bg-[#0d0f10]" onClick={() => ctxMenu && setCtxMenu(null)}>
+
+      {/* Context Menu */}
       {ctxMenu && selectedId && (
-        <MessageContextMenu
-          x={ctxMenu.x}
-          y={ctxMenu.y}
-          msgId={ctxMenu.msgId}
+        <div
+          className="fixed z-[200] bg-[#1a1c1e] border border-white/10 rounded-xl shadow-2xl py-1 min-w-[200px]"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onClick={e => e.stopPropagation()}
+        >
+          <button onClick={() => markUnread(selectedId)} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
+            <BellOff className="h-3.5 w-3.5 text-zinc-500" /> Marcar como não lida
+          </button>
+          <button onClick={() => setCtxMenu(null)} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
+            <Eye className="h-3.5 w-3.5 text-zinc-500" /> Espiar mensagem
+          </button>
+        </div>
+      )}
+
+      {/* Transfer modal */}
+      {showTransfer && selectedId && (
+        <TransferModal
           ticketId={selectedId}
-          onClose={() => setCtxMenu(null)}
+          onClose={() => setShowTransfer(false)}
+          onTransferred={() => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() })}
         />
       )}
 
@@ -252,36 +374,66 @@ export default function Conversas() {
       <div className="w-[270px] flex-shrink-0 border-r border-white/5 flex flex-col">
         <div className="flex items-center justify-between px-3 py-3 border-b border-white/5">
           <h2 className="font-semibold text-white text-base">Conversas</h2>
-          <div className="flex items-center gap-1.5">
-            <button className="text-zinc-400 hover:text-white"><Plus className="h-4 w-4" /></button>
+          <button className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white transition-colors"><Plus className="h-4 w-4" /></button>
+        </div>
+
+        {/* Search */}
+        <div className="px-3 py-2 border-b border-white/5">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
+            <input
+              className="w-full bg-[#111214] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40"
+              placeholder="Buscar conversa..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
           </div>
         </div>
-        <div className="px-3 py-2 border-b border-white/5">
-          <div className="relative mb-2">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
-            <input className="w-full bg-[#111214] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Buscar conversa..." value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-          <div className="flex gap-1">
-            {(["todos", "nao-lidas", "grupos"] as Tab[]).map((t) => (
+
+        {/* Status tabs */}
+        <div className="flex border-b border-white/5">
+          {STATUS_TABS.map((t) => {
+            const count = tabCount(t.id);
+            return (
               <button
-                key={t}
-                onClick={() => handleTabChange(t)}
-                className={cn("text-xs px-3 py-1 rounded-full font-medium relative transition-colors", tab === t ? "bg-[#22c55e] text-black" : "text-zinc-400 hover:text-white")}
+                key={t.id}
+                onClick={() => handleTabChange(t.id)}
+                className={cn(
+                  "flex-1 flex items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition-colors relative border-b-2",
+                  statusTab === t.id ? "border-[#22c55e] text-white" : "border-transparent text-zinc-500 hover:text-zinc-300"
+                )}
               >
-                {t === "todos" ? "Todos" : t === "nao-lidas" ? "Não lidas" : "Grupos"}
-                {/* Unread badge always visible on Todos */}
-                {t === "todos" && totalUnread > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 h-4 min-w-[16px] px-1 bg-red-500 rounded-full text-[9px] flex items-center justify-center text-white font-bold leading-none">
-                    {totalUnread}
+                <t.icon className={cn("h-3 w-3", statusTab === t.id ? t.color : "")} />
+                {t.label}
+                {count > 0 && t.id !== "closed" && (
+                  <span className={cn("absolute -top-0.5 -right-0.5 h-4 min-w-[16px] px-1 rounded-full text-[9px] flex items-center justify-center font-bold leading-none", t.id === "pending" ? "bg-yellow-500 text-black" : "bg-[#22c55e] text-black")}>
+                    {count > 99 ? "99+" : count}
                   </span>
                 )}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
+
+        {/* Ticket list */}
         <div className="flex-1 overflow-y-auto">
-          {filtered.length === 0 ? (
-            <div className="flex items-center justify-center h-32 text-xs text-zinc-600">Nenhuma conversa</div>
+          {ticketsLoading ? (
+            <div className="space-y-px">
+              {[1, 2, 3].map(i => (
+                <div key={i} className="flex items-start gap-3 px-3 py-3 border-b border-white/5">
+                  <div className="h-9 w-9 rounded-full bg-zinc-800 animate-pulse flex-shrink-0" />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="h-3 bg-zinc-800 rounded animate-pulse w-24" />
+                    <div className="h-2.5 bg-zinc-800 rounded animate-pulse w-36" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-32 gap-2">
+              <MessageSquare className="h-6 w-6 text-zinc-700" />
+              <p className="text-xs text-zinc-600">Nenhuma conversa {statusTab === "pending" ? "pendente" : statusTab === "open" ? "em atendimento" : "encerrada"}</p>
+            </div>
           ) : (
             filtered.map((ticket: any) => {
               const name = ticket.contact?.name || ticket.contact?.number || `#${ticket.id}`;
@@ -294,14 +446,14 @@ export default function Conversas() {
                   className={cn(
                     "w-full flex items-start gap-3 px-3 py-3 border-b border-white/5 hover:bg-white/[0.03] transition-colors text-left",
                     isSelected && "bg-white/5",
-                    unread && !isSelected && "bg-red-500/[0.04]"
+                    unread && !isSelected && "bg-yellow-500/[0.04]"
                   )}
                 >
                   <div className="relative flex-shrink-0">
                     <ContactAvatar contactId={ticket.contact?.id} name={name} unread={unread} />
-                    {(ticket.whatsappId || ticket.contact?.channel === "whatsapp") && (
+                    {ticket.whatsappId && (
                       <div className="absolute -bottom-0.5 -right-0.5 h-4 w-4 bg-[#25D366] rounded-full flex items-center justify-center">
-                        <span className="text-white text-[8px] font-bold">W</span>
+                        <span className="text-white text-[7px] font-bold">W</span>
                       </div>
                     )}
                   </div>
@@ -313,11 +465,17 @@ export default function Conversas() {
                     <div className="flex items-center justify-between mt-0.5">
                       <span className={cn("text-[11px] truncate", unread ? "text-zinc-300" : "text-zinc-500")}>{ticket.lastMessage || "clique para ver"}</span>
                       {unread && (
-                        <span className="h-4 min-w-[16px] px-1 bg-red-500 rounded-full text-[10px] flex items-center justify-center text-white font-bold flex-shrink-0 ml-1">
+                        <span className="h-4 min-w-[16px] px-1 bg-yellow-500 rounded-full text-[10px] flex items-center justify-center text-black font-bold flex-shrink-0 ml-1">
                           {ticket.unreadMessages}
                         </span>
                       )}
                     </div>
+                    {ticket.user && (
+                      <div className="flex items-center gap-1 mt-0.5">
+                        <UserCheck className="h-2.5 w-2.5 text-zinc-600" />
+                        <span className="text-[10px] text-zinc-600">{ticket.user.name}</span>
+                      </div>
+                    )}
                   </div>
                 </button>
               );
@@ -328,53 +486,98 @@ export default function Conversas() {
 
       {/* Chat area */}
       {!selectedTicket ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-3">
-          <div className="h-16 w-16 rounded-full bg-[#22c55e]/10 flex items-center justify-center">
-            <MessageSquare className="h-8 w-8 text-[#22c55e]/50" />
+        <div className="flex-1 flex flex-col items-center justify-center gap-4">
+          <div className="h-20 w-20 rounded-full bg-[#22c55e]/5 border border-[#22c55e]/10 flex items-center justify-center">
+            <MessageSquare className="h-9 w-9 text-[#22c55e]/30" />
           </div>
-          <p className="text-sm text-zinc-500">Selecione uma conversa para começar</p>
-          <p className="text-xs text-zinc-600">{ticketList.length} conversa{ticketList.length !== 1 ? "s" : ""} disponíve{ticketList.length !== 1 ? "is" : "l"}</p>
+          <div className="text-center">
+            <p className="text-sm text-zinc-500">Selecione uma conversa para começar</p>
+            <p className="text-xs text-zinc-600 mt-1">{ticketList.length} conversa{ticketList.length !== 1 ? "s" : ""} disponíve{ticketList.length !== 1 ? "is" : "l"}</p>
+          </div>
+          {pendingCount > 0 && (
+            <button onClick={() => handleTabChange("pending")} className="flex items-center gap-2 px-4 py-2 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-400 text-sm hover:bg-yellow-500/20 transition-colors">
+              <Clock className="h-4 w-4" /> {pendingCount} conversa{pendingCount !== 1 ? "s" : ""} pendente{pendingCount !== 1 ? "s" : ""}
+            </button>
+          )}
         </div>
       ) : (
         <>
           <div className="flex-1 flex flex-col min-w-0">
             {/* Chat header */}
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5">
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5 bg-[#0d0f10]">
               <button onClick={() => setShowInfo(!showInfo)} className="flex items-center gap-3 flex-1 min-w-0 hover:opacity-80 transition-opacity text-left">
-                <ContactAvatar contactId={selectedTicket.contact?.id} name={selectedTicket.contact?.name || selectedTicket.contact?.number || "#"} size="md" />
+                <ContactAvatar contactId={selectedTicket.contact?.id} name={selectedTicket.contact?.name || "#"} />
                 <div>
                   <div className="text-sm font-semibold text-white">{selectedTicket.contact?.name || selectedTicket.contact?.number || `Ticket #${selectedTicket.id}`}</div>
-                  <div className="text-xs text-[#22c55e]">Online</div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-zinc-500">{selectedTicket.contact?.number}</span>
+                    {selectedTicket.queue && <span className="text-xs px-1.5 py-0.5 rounded" style={{ backgroundColor: (selectedTicket.queue.color || "#22c55e") + "20", color: selectedTicket.queue.color || "#22c55e" }}>{selectedTicket.queue.name}</span>}
+                  </div>
                 </div>
               </button>
               <div className="flex items-center gap-1.5 flex-shrink-0">
-                <button className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Buscar"><Search className="h-4 w-4" /></button>
-                <button className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Ligar" onClick={() => selectedTicket.contact?.number && window.open(`tel:${selectedTicket.contact.number}`)}><Phone className="h-4 w-4" /></button>
-                <button className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Transferir"><ArrowLeftRight className="h-4 w-4" /></button>
-                <button onClick={handleClose} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500 text-white text-xs font-medium rounded-lg hover:bg-red-600 transition-colors ml-1">Encerrar</button>
+                {selectedTicket.status === "pending" && (
+                  <button onClick={handleAccept} className="flex items-center gap-1.5 px-3 py-1.5 bg-[#22c55e] text-black text-xs font-semibold rounded-lg hover:bg-[#16a34a] transition-colors">
+                    <UserCheck className="h-3.5 w-3.5" /> Aceitar
+                  </button>
+                )}
+                {selectedTicket.status === "open" && (
+                  <>
+                    <button onClick={() => setShowTransfer(true)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Transferir">
+                      <ArrowLeftRight className="h-4 w-4" />
+                    </button>
+                    <button onClick={() => selectedTicket.contact?.number && window.open(`tel:${selectedTicket.contact.number}`)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Ligar">
+                      <Phone className="h-4 w-4" />
+                    </button>
+                    <button onClick={handleClose} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/80 text-white text-xs font-medium rounded-lg hover:bg-red-500 transition-colors">
+                      <XCircle className="h-3.5 w-3.5" /> Encerrar
+                    </button>
+                  </>
+                )}
+                {selectedTicket.status === "closed" && (
+                  <button onClick={handleReopen} className="flex items-center gap-1.5 px-3 py-1.5 bg-[#22c55e]/80 text-black text-xs font-semibold rounded-lg hover:bg-[#22c55e] transition-colors">
+                    Reabrir
+                  </button>
+                )}
+                <button onClick={() => setShowInfo(!showInfo)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors">
+                  <ChevronRight className={cn("h-4 w-4 transition-transform", showInfo && "rotate-180")} />
+                </button>
               </div>
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-1">
+            <div className="flex-1 overflow-y-auto p-4 space-y-1" style={{ backgroundImage: "radial-gradient(circle at 50% 50%, rgba(34,197,94,0.02) 0%, transparent 70%)" }}>
               {msgList.length === 0 && (
-                <div className="flex items-center justify-center h-20 text-xs text-zinc-600">Nenhuma mensagem ainda</div>
+                <div className="flex flex-col items-center justify-center h-32 gap-2">
+                  <Bot className="h-8 w-8 text-zinc-700" />
+                  <p className="text-xs text-zinc-600">Nenhuma mensagem ainda</p>
+                  {selectedTicket.status === "pending" && (
+                    <p className="text-xs text-yellow-500/70">Aguardando agente aceitar</p>
+                  )}
+                </div>
               )}
               {msgList.map((msg: any) => (
                 <div
                   key={msg.id}
                   className={cn("flex group", msg.fromMe ? "justify-end" : "justify-start")}
-                  onContextMenu={(e) => handleMsgContextMenu(e, msg.id)}
+                  onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, msgId: msg.id }); }}
                 >
                   <div className="relative">
-                    <div className={cn("max-w-[70%] rounded-2xl px-3 py-2 text-sm cursor-default", msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm")}>
-                      <span>{msg.body}</span>
-                      <span className={cn("text-[10px] ml-2 whitespace-nowrap", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
-                        {timeStr(msg.createdAt || new Date().toISOString())}
-                        {msg.fromMe && <CheckMarks />}
+                    <div className={cn(
+                      "max-w-[72%] rounded-2xl px-3 py-2 text-sm cursor-default relative",
+                      msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm"
+                    )}>
+                      {msg.mediaType && msg.mediaType !== "chat" && msg.mediaType !== "text" && (
+                        <div className={cn("text-xs mb-1 font-medium opacity-75", msg.fromMe ? "text-black/60" : "text-zinc-400")}>
+                          [{msg.mediaType}]
+                        </div>
+                      )}
+                      <span className="break-words">{msg.body}</span>
+                      <span className={cn("text-[10px] ml-2 whitespace-nowrap inline-flex items-center gap-0.5", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
+                        {timeStr(msg.createdAt)}
+                        {msg.fromMe && <CheckCheck className="h-3 w-3 ml-0.5" />}
                       </span>
                     </div>
-                    {/* Context menu button on hover */}
                     <button
                       className={cn("absolute top-1 opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 flex items-center justify-center rounded bg-black/30 text-zinc-400 hover:text-white", msg.fromMe ? "-left-6" : "-right-6")}
                       onClick={(e) => { e.stopPropagation(); setCtxMenu({ x: e.clientX, y: e.clientY, msgId: msg.id }); }}
@@ -388,51 +591,70 @@ export default function Conversas() {
             </div>
 
             {/* Input */}
-            <div className="p-3 border-t border-white/5">
-              {showQuickReplies && filteredQR.length > 0 && (
-                <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl overflow-hidden shadow-xl">
-                  <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/5">
-                    <Zap className="h-3 w-3 text-[#22c55e]" />
-                    <span className="text-xs text-zinc-400">Respostas rápidas</span>
+            {selectedTicket.status !== "closed" ? (
+              <div className="p-3 border-t border-white/5">
+                {showQuickReplies && filteredQR.length > 0 && (
+                  <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl overflow-hidden shadow-xl">
+                    <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/5">
+                      <Zap className="h-3 w-3 text-[#22c55e]" />
+                      <span className="text-xs text-zinc-400">Respostas rápidas</span>
+                    </div>
+                    {filteredQR.slice(0, 6).map((r: any) => (
+                      <button key={r.id} onClick={() => applyQuickReply(r.message)} className="w-full flex items-start gap-3 px-3 py-2.5 hover:bg-white/5 transition-colors text-left border-b border-white/5 last:border-0">
+                        <span className="text-xs font-mono bg-[#22c55e]/10 text-[#22c55e] px-1.5 py-0.5 rounded flex-shrink-0">/{r.shortcut}</span>
+                        <span className="text-sm text-zinc-300 truncate">{r.message}</span>
+                      </button>
+                    ))}
                   </div>
-                  {filteredQR.slice(0, 6).map((r: any) => (
-                    <button key={r.id} onClick={() => applyQuickReply(r.message)} className="w-full flex items-start gap-3 px-3 py-2.5 hover:bg-white/5 transition-colors text-left">
-                      <span className="text-xs font-mono bg-[#22c55e]/10 text-[#22c55e] px-1.5 py-0.5 rounded flex-shrink-0">/{r.shortcut}</span>
-                      <span className="text-sm text-zinc-300 truncate">{r.message}</span>
-                    </button>
-                  ))}
+                )}
+                {showQuickReplies && allQuickReplies.length === 0 && (
+                  <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-600">
+                    Configure respostas rápidas em Configurações.
+                  </div>
+                )}
+                <div className="flex items-center gap-2 bg-[#1a1c1e] rounded-xl px-3 py-2 border border-white/5 focus-within:border-[#22c55e]/30 transition-colors">
+                  <button className="text-zinc-500 hover:text-zinc-300 flex-shrink-0"><Smile className="h-5 w-5" /></button>
+                  <button className="text-zinc-500 hover:text-zinc-300 flex-shrink-0"><Paperclip className="h-5 w-5" /></button>
+                  <textarea
+                    rows={1}
+                    className="flex-1 bg-transparent text-sm text-zinc-200 placeholder:text-zinc-600 outline-none resize-none leading-relaxed"
+                    placeholder={selectedTicket.status === "pending" ? "Aceite a conversa para responder..." : "Digite uma mensagem ou / para atalhos"}
+                    value={message}
+                    disabled={selectedTicket.status === "pending"}
+                    onChange={e => {
+                      setMessage(e.target.value);
+                      setShowQuickReplies(e.target.value.startsWith("/"));
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === "Escape") setShowQuickReplies(false);
+                      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
+                    }}
+                  />
+                  <button
+                    onClick={handleSend}
+                    disabled={!message.trim() || sendMsg.isPending || selectedTicket.status === "pending"}
+                    className="h-8 w-8 flex items-center justify-center bg-[#22c55e] rounded-full text-black hover:bg-[#16a34a] disabled:opacity-40 transition-colors flex-shrink-0"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
                 </div>
-              )}
-              {showQuickReplies && allQuickReplies.length === 0 && (
-                <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-600">
-                  Nenhuma resposta rápida. Configure em Configurações → Mensagens Rápidas.
-                </div>
-              )}
-              <div className="flex items-center gap-2 bg-[#1a1c1e] rounded-xl px-3 py-2 border border-white/5 focus-within:border-[#22c55e]/30 transition-colors">
-                <button className="text-zinc-500 hover:text-zinc-300 flex-shrink-0"><Smile className="h-5 w-5" /></button>
-                <button className="text-zinc-500 hover:text-zinc-300 flex-shrink-0"><Paperclip className="h-5 w-5" /></button>
-                <input
-                  className="flex-1 bg-transparent text-sm text-zinc-200 placeholder:text-zinc-600 outline-none"
-                  placeholder="Digite uma mensagem ou / para atalhos"
-                  value={message}
-                  onChange={e => handleMessageChange(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Escape") setShowQuickReplies(false);
-                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
-                  }}
-                />
-                <button
-                  onClick={handleSend}
-                  disabled={!message.trim() || sendMsg.isPending}
-                  className="h-8 w-8 flex items-center justify-center bg-[#22c55e] rounded-full text-black hover:bg-[#16a34a] disabled:opacity-50 transition-colors flex-shrink-0"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
+                {selectedTicket.status === "pending" && (
+                  <div className="mt-2 flex items-center justify-center gap-2">
+                    <Clock className="h-3.5 w-3.5 text-yellow-500" />
+                    <span className="text-xs text-yellow-500/80">Aceite a conversa para responder</span>
+                    <button onClick={handleAccept} className="text-xs text-[#22c55e] font-semibold hover:text-[#16a34a]">Aceitar agora</button>
+                  </div>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="p-4 border-t border-white/5 text-center">
+                <p className="text-xs text-zinc-600">Esta conversa foi encerrada</p>
+                <button onClick={handleReopen} className="mt-2 text-xs text-[#22c55e] hover:text-[#16a34a] font-medium">Reabrir conversa</button>
+              </div>
+            )}
           </div>
 
-          {showInfo && <InfoPanel contact={selectedTicket.contact} onClose={() => setShowInfo(false)} />}
+          {showInfo && <InfoPanel ticket={selectedTicket} onClose={() => setShowInfo(false)} />}
         </>
       )}
     </div>
