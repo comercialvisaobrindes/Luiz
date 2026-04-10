@@ -479,8 +479,8 @@ export default function Conversas() {
               className={cn(
                 "flex-1 relative flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold tracking-wide transition-all border-b-2",
                 subTab === "open"
-                  ? "border-[#22c55e] text-[#22c55e] bg-[#22c55e]/5"
-                  : "border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/4"
+                  ? "border-[#22c55e] text-[#22c55e] bg-[#22c55e]/8"
+                  : "border-transparent text-zinc-200 hover:text-white hover:bg-white/5"
               )}
             >
               <CheckCheck className="h-3 w-3" />
@@ -496,8 +496,8 @@ export default function Conversas() {
               className={cn(
                 "flex-1 relative flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-semibold tracking-wide transition-all border-b-2",
                 subTab === "pending"
-                  ? "border-yellow-400 text-yellow-400 bg-yellow-400/5"
-                  : "border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/4"
+                  ? "border-yellow-400 text-yellow-300 bg-yellow-400/8"
+                  : "border-transparent text-zinc-200 hover:text-white hover:bg-white/5"
               )}
             >
               <Clock className="h-3 w-3" />
