@@ -1,34 +1,216 @@
 import { useState } from "react";
-import { useListContacts, useCreateContact, useDeleteContact, getListContactsQueryKey } from "@workspace/api-client-react";
+import { useListContacts, useCreateContact, useUpdateContact, useDeleteContact, useListTags, getListContactsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Upload, Download, Plus, Phone, MessageSquare, Mail, Tag, Trash2 } from "lucide-react";
+import { useLocation } from "wouter";
+import { Search, Upload, Download, Plus, Phone, MessageSquare, Mail, Tag, Trash2, X, Pencil, ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const ORIGINS = ["WhatsApp", "Facebook", "Instagram", "E-mail", "Indicação", "Site", "Outro"];
+
+function AddContactModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const createContact = useCreateContact();
+  const [form, setForm] = useState({ name: "", number: "", email: "", origin: "WhatsApp" });
+  const [error, setError] = useState("");
+
+  const handleSave = async () => {
+    if (!form.name.trim()) { setError("Nome é obrigatório"); return; }
+    if (!form.number.trim()) { setError("Telefone é obrigatório"); return; }
+    await createContact.mutateAsync({
+      name: form.name.trim(),
+      number: form.number.replace(/\D/g, ""),
+      email: form.email.trim() || undefined,
+      extraInfo: JSON.stringify({ origin: form.origin }),
+      isGroup: false,
+    } as any);
+    onSaved();
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[420px] shadow-2xl">
+        <div className="flex items-center justify-between p-5 border-b border-white/5">
+          <h2 className="font-bold text-white text-base">Adicionar Contato</h2>
+          <button onClick={onClose} className="text-zinc-400 hover:text-white transition-colors"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-5 space-y-3">
+          {error && <div className="text-xs text-red-400 bg-red-500/10 px-3 py-2 rounded-lg">{error}</div>}
+          <input
+            autoFocus
+            className="w-full bg-[#111214] border border-[#22c55e]/50 rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e] transition-colors"
+            placeholder="Nome completo"
+            value={form.name}
+            onChange={e => { setError(""); setForm({ ...form, name: e.target.value }); }}
+          />
+          <input
+            className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors"
+            placeholder="Telefone (ex: 5511999999999)"
+            value={form.number}
+            onChange={e => { setError(""); setForm({ ...form, number: e.target.value }); }}
+          />
+          <input
+            className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors"
+            placeholder="Email"
+            type="email"
+            value={form.email}
+            onChange={e => setForm({ ...form, email: e.target.value })}
+          />
+          <div>
+            <label className="text-xs text-zinc-500 block mb-1.5">Origem do contato</label>
+            <div className="relative">
+              <select
+                className="w-full appearance-none bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors"
+                value={form.origin}
+                onChange={e => setForm({ ...form, origin: e.target.value })}
+              >
+                {ORIGINS.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 pointer-events-none" />
+            </div>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 transition-colors">Cancelar</button>
+            <button onClick={handleSave} disabled={createContact.isPending} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-medium rounded-lg hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
+              {createContact.isPending ? "Salvando..." : "Salvar"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ContactInfoModal({ contact, onClose, onSaved, onDeleted }: { contact: any; onClose: () => void; onSaved: () => void; onDeleted: () => void }) {
+  const updateContact = useUpdateContact();
+  const deleteContact = useDeleteContact();
+  const { data: tagsData } = useListTags();
+  const allTags: any[] = (tagsData as any) || [];
+
+  const extraInfo = (() => { try { return JSON.parse(contact.extraInfo || "{}"); } catch { return {}; } })();
+
+  const [form, setForm] = useState({
+    name: contact.name || "",
+    number: contact.number || "",
+    email: contact.email || "",
+    origin: extraInfo.origin || "WhatsApp",
+    tagIds: contact.tagIds || [],
+  });
+
+  const handleSave = async () => {
+    await updateContact.mutateAsync({
+      id: contact.id,
+      data: {
+        name: form.name,
+        number: form.number.replace(/\D/g, ""),
+        email: form.email || undefined,
+        extraInfo: JSON.stringify({ origin: form.origin }),
+        tagIds: form.tagIds,
+      } as any,
+    });
+    onSaved();
+    onClose();
+  };
+
+  const handleDelete = async () => {
+    if (!confirm(`Excluir o contato "${contact.name}"?`)) return;
+    await deleteContact.mutateAsync({ id: contact.id } as any);
+    onDeleted();
+    onClose();
+  };
+
+  const toggleTag = (tagId: number) => {
+    setForm(f => ({
+      ...f,
+      tagIds: f.tagIds.includes(tagId) ? f.tagIds.filter((id: number) => id !== tagId) : [...f.tagIds, tagId],
+    }));
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[460px] max-h-[85vh] overflow-auto shadow-2xl">
+        <div className="flex items-center justify-between p-5 border-b border-white/5">
+          <h2 className="font-bold text-white text-base">Informações do Contato</h2>
+          <button onClick={onClose} className="text-zinc-400 hover:text-white transition-colors"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-5 space-y-3">
+          <div>
+            <label className="text-xs text-zinc-500 block mb-1">Nome</label>
+            <input className="w-full bg-[#111214] border border-[#22c55e]/50 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e] transition-colors" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+          </div>
+          <div>
+            <label className="text-xs text-zinc-500 block mb-1">Telefone</label>
+            <input className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors" value={form.number} onChange={e => setForm({ ...form, number: e.target.value })} />
+          </div>
+          <div>
+            <label className="text-xs text-zinc-500 block mb-1">Email</label>
+            <input type="email" className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+          </div>
+          <div>
+            <label className="text-xs text-zinc-500 block mb-1">Origem</label>
+            <div className="relative">
+              <select className="w-full appearance-none bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors" value={form.origin} onChange={e => setForm({ ...form, origin: e.target.value })}>
+                {ORIGINS.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500 pointer-events-none" />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs text-zinc-500 block mb-2">Tags</label>
+            {allTags.length === 0 ? (
+              <p className="text-xs text-zinc-600">Nenhuma tag. Crie em Configurações → Tags.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {allTags.map((tag: any) => (
+                  <button
+                    key={tag.id}
+                    onClick={() => toggleTag(tag.id)}
+                    className={cn("flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border transition-colors", form.tagIds.includes(tag.id) ? "border-transparent text-white" : "border-white/10 text-zinc-400 hover:text-white")}
+                    style={form.tagIds.includes(tag.id) ? { background: tag.color + "30", borderColor: tag.color + "80", color: tag.color } : {}}
+                  >
+                    <div className="h-2 w-2 rounded-full" style={{ background: tag.color }} />
+                    {tag.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-white/5 pt-3">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-xs text-zinc-500">📅</span>
+              <span className="text-xs text-zinc-400 font-medium">Criado em</span>
+              <span className="text-xs text-zinc-600">{contact.createdAt ? new Date(contact.createdAt).toLocaleString("pt-BR") : "—"}</span>
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <button onClick={handleDelete} disabled={deleteContact.isPending} className="px-4 py-2.5 bg-red-500/10 text-red-400 text-sm font-medium rounded-lg hover:bg-red-500/20 disabled:opacity-50 transition-colors">
+              Excluir
+            </button>
+            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 transition-colors">Cancelar</button>
+            <button onClick={handleSave} disabled={updateContact.isPending} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-medium rounded-lg hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
+              {updateContact.isPending ? "Salvando..." : "Salvar"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Contacts() {
   const [search, setSearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", number: "", email: "" });
+  const [showAdd, setShowAdd] = useState(false);
+  const [selectedContact, setSelectedContact] = useState<any>(null);
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
 
-  const { data } = useListContacts({ searchParam: search, pageNumber: "1" });
-  const contacts = (data as any)?.data || data || [];
-  const createContact = useCreateContact();
-  const deleteContact = useDeleteContact();
+  const { data } = useListContacts({ searchParam: search, pageNumber: "1", pageSize: "100" } as any);
+  const rawData = data as any;
+  const contactList: any[] = rawData?.contacts || rawData?.data || (Array.isArray(rawData) ? rawData : []);
 
-  const handleAdd = async () => {
-    if (!form.name && !form.number) return;
-    await createContact.mutateAsync({ name: form.name, number: form.number.replace(/\D/g, ""), email: form.email, companyName: "", channel: "WhatsApp", isGroup: false } as any);
-    queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() });
-    setForm({ name: "", number: "", email: "" });
-    setShowForm(false);
-  };
-
-  const handleDelete = async (id: number) => {
-    if (!confirm("Remover este contato?")) return;
-    await deleteContact.mutateAsync({ id } as any);
-    queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() });
-  };
-
-  const contactList = Array.isArray(contacts) ? contacts : [];
+  const refresh = () => queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() });
 
   return (
     <div className="flex flex-col h-full bg-[#0d0f10]">
@@ -43,32 +225,24 @@ export default function Contacts() {
           <button className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg bg-[#1a1c1e] text-zinc-300 border border-white/5 hover:text-white transition-colors">
             <Download className="h-3.5 w-3.5" /> Exportar
           </button>
-          <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg font-medium bg-[#22c55e] text-black hover:bg-[#16a34a] transition-colors">
+          <button onClick={() => setShowAdd(true)} className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg font-medium bg-[#22c55e] text-black hover:bg-[#16a34a] transition-colors">
             <Plus className="h-3.5 w-3.5" /> Adicionar
           </button>
         </div>
       </div>
 
-      {showForm && (
-        <div className="mx-6 mt-4 bg-[#1a1c1e] rounded-xl border border-white/5 p-4">
-          <h3 className="text-sm font-semibold text-white mb-3">Novo Contato</h3>
-          <div className="flex gap-3">
-            <input className="flex-1 bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Nome" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <input className="flex-1 bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Número (ex: 5511999...)" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} />
-            <input className="flex-1 bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="E-mail (opcional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <button onClick={handleAdd} disabled={createContact.isPending} className="px-4 py-2 bg-[#22c55e] text-black text-sm font-medium rounded-lg hover:bg-[#16a34a] disabled:opacity-50 transition-colors">Salvar</button>
-            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 transition-colors">Cancelar</button>
-          </div>
-        </div>
-      )}
-
       <div className="flex items-center gap-3 px-6 py-3 border-b border-white/5">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
-          <input className="bg-[#1a1c1e] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 w-56" placeholder="Pesquisar..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input
+            className="bg-[#1a1c1e] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 w-64 transition-colors"
+            placeholder="Pesquisar..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
         </div>
         <button className="flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg bg-[#1a1c1e] border border-white/5 text-zinc-400 hover:text-white transition-colors">
-          <Tag className="h-3.5 w-3.5" /> Filtro por Tags <span className="ml-1 text-zinc-600">▾</span>
+          <Tag className="h-3.5 w-3.5" /> Filtro por Tags <ChevronDown className="h-3.5 w-3.5 ml-1 text-zinc-600" />
         </button>
       </div>
 
@@ -91,13 +265,21 @@ export default function Contacts() {
               contactList.map((contact: any) => {
                 const name = contact.name || contact.number || "+";
                 const initial = name.charAt(0).toUpperCase();
-                const isPlus = initial === "+";
+                const extraInfo = (() => { try { return JSON.parse(contact.extraInfo || "{}"); } catch { return {}; } })();
+                const origin = extraInfo.origin || "WhatsApp";
                 const createdAt = contact.createdAt ? new Date(contact.createdAt).toLocaleString("pt-BR") : "";
+                const phoneHref = `tel:+${contact.number}`;
+                const mailHref = contact.email ? `mailto:${contact.email}` : null;
+
                 return (
-                  <tr key={contact.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+                  <tr
+                    key={contact.id}
+                    className="border-b border-white/5 hover:bg-white/[0.02] transition-colors cursor-pointer"
+                    onClick={() => setSelectedContact(contact)}
+                  >
                     <td className="px-6 py-3">
                       <div className="flex items-center gap-3">
-                        <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${isPlus ? "bg-zinc-700 text-zinc-300" : "bg-[#22c55e]/20 text-[#22c55e]"}`}>
+                        <div className="h-8 w-8 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-xs font-bold text-[#22c55e] flex-shrink-0">
                           {initial}
                         </div>
                         <span className="text-sm text-white font-medium">{name}</span>
@@ -105,14 +287,48 @@ export default function Contacts() {
                     </td>
                     <td className="px-4 py-3 text-sm text-zinc-400">{contact.number}</td>
                     <td className="px-4 py-3 text-sm text-zinc-500">{contact.email || "—"}</td>
-                    <td className="px-4 py-3 text-sm text-zinc-400">WhatsApp</td>
-                    <td className="px-4 py-3 text-sm text-zinc-500">{createdAt}</td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <button className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-[#22c55e] transition-colors" title="Ligar"><Phone className="h-3.5 w-3.5" /></button>
-                        <button className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-[#22c55e] transition-colors" title="Conversar"><MessageSquare className="h-3.5 w-3.5" /></button>
-                        <button className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-[#22c55e] transition-colors" title="Email"><Mail className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => handleDelete(contact.id)} className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-red-400 transition-colors" title="Remover"><Trash2 className="h-3.5 w-3.5" /></button>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-[#22c55e]/10 text-[#22c55e]">{origin}</span>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-zinc-500">{createdAt}</td>
+                    <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
+                      <div className="flex items-center gap-1">
+                        <a
+                          href={phoneHref}
+                          className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-[#22c55e] transition-colors"
+                          title="Ligar"
+                          onClick={e => e.stopPropagation()}
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                        </a>
+                        <button
+                          className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-[#22c55e] transition-colors"
+                          title="Conversar"
+                          onClick={e => { e.stopPropagation(); navigate("/conversas"); }}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                        </button>
+                        {mailHref ? (
+                          <a
+                            href={mailHref}
+                            className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-[#22c55e] transition-colors"
+                            title="Email"
+                            onClick={e => e.stopPropagation()}
+                          >
+                            <Mail className="h-3.5 w-3.5" />
+                          </a>
+                        ) : (
+                          <button className="h-7 w-7 flex items-center justify-center rounded-lg text-zinc-700 cursor-not-allowed" title="Sem email" disabled>
+                            <Mail className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-500 hover:text-white transition-colors"
+                          title="Editar"
+                          onClick={e => { e.stopPropagation(); setSelectedContact(contact); }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -122,6 +338,22 @@ export default function Contacts() {
           </tbody>
         </table>
       </div>
+
+      {showAdd && (
+        <AddContactModal
+          onClose={() => setShowAdd(false)}
+          onSaved={refresh}
+        />
+      )}
+
+      {selectedContact && (
+        <ContactInfoModal
+          contact={selectedContact}
+          onClose={() => setSelectedContact(null)}
+          onSaved={refresh}
+          onDeleted={refresh}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   Settings, Globe, Users, Layers, Zap, Tag, MessageSquare, Bot, 
   Plus, Trash2, Pencil, X, Check, RefreshCw, Wifi, Key, Bell,
-  Clock, ToggleLeft, ToggleRight, Save, ChevronRight, Shield,
+  Clock, ToggleLeft, ToggleRight, Save, ChevronRight, Shield, Upload, Image,
 } from "lucide-react";
 import {
   useGetSettings, useUpdateSettings,
@@ -40,6 +40,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
 
 // ─── Geral ───────────────────────────────────────────────────────────────────
 
+const LOGO_KEY = "visao_crm_logo";
+
 function GeralSection() {
   const { data: settings } = useGetSettings();
   const update = useUpdateSettings();
@@ -47,6 +49,21 @@ function GeralSection() {
   const s = settings as any || {};
   const [form, setForm] = useState({ companyName: s.companyName || "", maxUsers: s.maxUsers || 40, maxConnections: s.maxConnections || 3, hoursCloseTickets: s.hoursCloseTickets || 24, allowSignup: s.allowSignup || false });
   const [saved, setSaved] = useState(false);
+  const [logo, setLogo] = useState<string | null>(() => localStorage.getItem(LOGO_KEY));
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const dataUrl = ev.target?.result as string;
+      setLogo(dataUrl);
+      localStorage.setItem(LOGO_KEY, dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSave = async () => {
     await update.mutateAsync({ data: form });
     setSaved(true); setTimeout(() => setSaved(false), 2000);
@@ -54,6 +71,28 @@ function GeralSection() {
   return (
     <div className="max-w-xl space-y-6">
       <h2 className="text-base font-bold text-white">Configurações Gerais</h2>
+
+      <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-5 space-y-4">
+        <h3 className="text-sm font-semibold text-zinc-300">Logo da Empresa</h3>
+        <div className="flex items-center gap-4">
+          <div className="h-16 w-16 rounded-xl bg-[#111214] border border-white/10 flex items-center justify-center overflow-hidden flex-shrink-0">
+            {logo ? <img src={logo} alt="Logo" className="h-full w-full object-contain p-1" /> : <Image className="h-6 w-6 text-zinc-600" />}
+          </div>
+          <div>
+            <button onClick={() => fileRef.current?.click()} className="flex items-center gap-2 px-4 py-2 bg-[#22c55e] text-black text-sm font-medium rounded-lg hover:bg-[#16a34a] transition-colors">
+              <Upload className="h-3.5 w-3.5" /> {logo ? "Trocar Logo" : "Enviar Logo"}
+            </button>
+            {logo && (
+              <button onClick={() => { setLogo(null); localStorage.removeItem(LOGO_KEY); }} className="block mt-1.5 text-xs text-zinc-500 hover:text-red-400 transition-colors">
+                Remover logo
+              </button>
+            )}
+            <p className="text-xs text-zinc-600 mt-1">PNG, JPG ou SVG. Máx. 2MB.</p>
+          </div>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
+      </div>
+
       <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-5 space-y-4">
         <h3 className="text-sm font-semibold text-zinc-300">Empresa</h3>
         <Field label="Nome da empresa"><input className="input-base" value={form.companyName} onChange={e => setForm({...form, companyName: e.target.value})} placeholder="Visão CRM" /></Field>

@@ -184,9 +184,9 @@ export default function Conversas() {
               const isSelected = selectedId === ticket.id;
               const unread = ticket.unreadMessages > 0;
               return (
-                <button key={ticket.id} onClick={() => { setSelectedId(ticket.id); setShowInfo(false); }} className={cn("w-full flex items-start gap-3 px-3 py-3 border-b border-white/5 hover:bg-white/[0.03] transition-colors text-left", isSelected && "bg-white/5")}>
+                <button key={ticket.id} onClick={() => { setSelectedId(ticket.id); setShowInfo(false); }} className={cn("w-full flex items-start gap-3 px-3 py-3 border-b border-white/5 hover:bg-white/[0.03] transition-colors text-left", isSelected && "bg-white/5", unread && !isSelected && "bg-red-500/[0.03]")}>
                   <div className="relative flex-shrink-0">
-                    <div className="h-9 w-9 rounded-full bg-[#22c55e] flex items-center justify-center text-black font-bold text-sm">
+                    <div className={cn("h-9 w-9 rounded-full flex items-center justify-center text-black font-bold text-sm", unread ? "bg-[#22c55e]" : "bg-[#22c55e]/70")}>
                       {name.charAt(0).toUpperCase()}
                     </div>
                     {(ticket.whatsappId || ticket.contact?.channel === "whatsapp") && (
@@ -197,12 +197,12 @@ export default function Conversas() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-white truncate">{name}</span>
+                      <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-white/80")}>{name}</span>
                       <span className="text-[10px] text-zinc-500 flex-shrink-0 ml-1">{timeStr(ticket.updatedAt || ticket.createdAt)}</span>
                     </div>
                     <div className="flex items-center justify-between mt-0.5">
-                      <span className="text-[11px] text-zinc-500 truncate">Você: {ticket.lastMessage || "clique para ver"}</span>
-                      {unread && <span className="h-4 w-4 bg-[#22c55e] rounded-full text-[10px] flex items-center justify-center text-black font-bold flex-shrink-0 ml-1">{ticket.unreadMessages}</span>}
+                      <span className={cn("text-[11px] truncate", unread ? "text-zinc-300" : "text-zinc-500")}>{ticket.lastMessage || "clique para ver"}</span>
+                      {unread && <span className="h-4 min-w-[16px] px-1 bg-red-500 rounded-full text-[10px] flex items-center justify-center text-white font-bold flex-shrink-0 ml-1">{ticket.unreadMessages}</span>}
                     </div>
                   </div>
                 </button>

@@ -133,8 +133,11 @@ class WhatsappManager extends EventEmitter {
       for (const msg of msgs) {
         if (!msg.message) continue;
         const jid: string = msg.key.remoteJid || "";
-        if (jid.endsWith("@g.us")) continue; // skip groups for now
+        // Skip group messages and broadcast (@g.us, @broadcast)
+        if (jid.endsWith("@g.us") || jid.endsWith("@broadcast")) continue;
         if (msg.key.fromMe) continue; // skip outgoing
+        // Skip status updates
+        if (jid === "status@broadcast") continue;
 
         const body =
           msg.message.conversation ||
@@ -143,14 +146,22 @@ class WhatsappManager extends EventEmitter {
           msg.message.videoMessage?.caption ||
           "[mídia]";
 
-        const phone = jid.replace("@s.whatsapp.net", "");
+        // Normalize JID: handle @lid (linked devices) and @s.whatsapp.net
+        const phone = jid
+          .replace("@s.whatsapp.net", "")
+          .replace("@lid", "")
+          .split(":")[0]; // strip device suffix
 
         try {
           // Find or create contact
           let [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, phone));
           if (!contact) {
             const name = msg.pushName || phone;
-            [contact] = await db.insert(contactsTable).values({ name, number: phone, channel: "whatsapp" }).returning();
+            [contact] = await db.insert(contactsTable).values({
+              name,
+              number: phone,
+              extraInfo: JSON.stringify({ origin: "WhatsApp" }),
+            }).returning();
           }
 
           // Find open ticket or create one
