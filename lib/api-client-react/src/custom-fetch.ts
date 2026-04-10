@@ -358,6 +358,11 @@ export async function customFetch<T = unknown>(
     }
   }
 
+  const crmToken = localStorage.getItem("crm_token");
+  if (crmToken && !headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${crmToken}`);
+  }
+
   const requestInfo = { method, url: resolveUrl(input) };
 
   const response = await fetch(input, { ...init, method, headers });

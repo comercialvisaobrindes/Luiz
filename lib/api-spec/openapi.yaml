@@ -1,22 +1,45 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: CRM Atendimento API - Plataforma Visão
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Autenticação
+  - name: users
+    description: Usuários / Atendentes
+  - name: contacts
+    description: Contatos
+  - name: tickets
+    description: Tickets / Atendimentos
+  - name: messages
+    description: Mensagens
+  - name: queues
+    description: Filas de atendimento
+  - name: whatsapp
+    description: Conexões WhatsApp
+  - name: quick-replies
+    description: Respostas rápidas
+  - name: tags
+    description: Tags
+  - name: chatbot
+    description: Chatbot / Automação
+  - name: dashboard
+    description: Dashboard e estatísticas
+  - name: settings
+    description: Configurações do sistema
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +47,915 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # AUTH
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginBody"
+      responses:
+        "200":
+          description: Login bem-sucedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Credenciais inválidas
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logout realizado
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Usuário autenticado atual
+      responses:
+        "200":
+          description: Dados do usuário atual
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      tags: [auth]
+      summary: Renovar token
+      responses:
+        "200":
+          description: Token renovado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  # USERS
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: Listar usuários
+      responses:
+        "200":
+          description: Lista de usuários
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Criar usuário
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserBody"
+      responses:
+        "201":
+          description: Usuário criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Buscar usuário
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Usuário
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Atualizar usuário
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserBody"
+      responses:
+        "200":
+          description: Usuário atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Remover usuário
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removido
+
+  # CONTACTS
+  /contacts:
+    get:
+      operationId: listContacts
+      tags: [contacts]
+      summary: Listar contatos
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lista de contatos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactList"
+    post:
+      operationId: createContact
+      tags: [contacts]
+      summary: Criar contato
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateContactBody"
+      responses:
+        "201":
+          description: Contato criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+
+  /contacts/{id}:
+    get:
+      operationId: getContact
+      tags: [contacts]
+      summary: Buscar contato
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Contato
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    patch:
+      operationId: updateContact
+      tags: [contacts]
+      summary: Atualizar contato
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateContactBody"
+      responses:
+        "200":
+          description: Contato atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contact"
+    delete:
+      operationId: deleteContact
+      tags: [contacts]
+      summary: Remover contato
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removido
+
+  # TICKETS
+  /tickets:
+    get:
+      operationId: listTickets
+      tags: [tickets]
+      summary: Listar tickets
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, pending, closed]
+        - name: queueId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: userId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lista de tickets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketList"
+    post:
+      operationId: createTicket
+      tags: [tickets]
+      summary: Criar ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTicketBody"
+      responses:
+        "201":
+          description: Ticket criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /tickets/{id}:
+    get:
+      operationId: getTicket
+      tags: [tickets]
+      summary: Buscar ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+    patch:
+      operationId: updateTicket
+      tags: [tickets]
+      summary: Atualizar ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTicketBody"
+      responses:
+        "200":
+          description: Ticket atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+    delete:
+      operationId: deleteTicket
+      tags: [tickets]
+      summary: Remover ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removido
+
+  /tickets/{id}/close:
+    patch:
+      operationId: closeTicket
+      tags: [tickets]
+      summary: Fechar ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket fechado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /tickets/{id}/reopen:
+    patch:
+      operationId: reopenTicket
+      tags: [tickets]
+      summary: Reabrir ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket reaberto
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /tickets/{id}/accept:
+    patch:
+      operationId: acceptTicket
+      tags: [tickets]
+      summary: Aceitar/assumir ticket
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket aceito
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  # MESSAGES
+  /tickets/{ticketId}/messages:
+    get:
+      operationId: listMessages
+      tags: [messages]
+      summary: Listar mensagens do ticket
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: page
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Lista de mensagens
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageList"
+    post:
+      operationId: sendMessage
+      tags: [messages]
+      summary: Enviar mensagem
+      parameters:
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageBody"
+      responses:
+        "201":
+          description: Mensagem enviada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  # QUEUES
+  /queues:
+    get:
+      operationId: listQueues
+      tags: [queues]
+      summary: Listar filas
+      responses:
+        "200":
+          description: Lista de filas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Queue"
+    post:
+      operationId: createQueue
+      tags: [queues]
+      summary: Criar fila
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQueueBody"
+      responses:
+        "201":
+          description: Fila criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Queue"
+
+  /queues/{id}:
+    patch:
+      operationId: updateQueue
+      tags: [queues]
+      summary: Atualizar fila
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateQueueBody"
+      responses:
+        "200":
+          description: Fila atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Queue"
+    delete:
+      operationId: deleteQueue
+      tags: [queues]
+      summary: Remover fila
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removida
+
+  # WHATSAPP CONNECTIONS
+  /whatsapp:
+    get:
+      operationId: listWhatsappConnections
+      tags: [whatsapp]
+      summary: Listar conexões WhatsApp
+      responses:
+        "200":
+          description: Lista de conexões
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WhatsappConnection"
+    post:
+      operationId: createWhatsappConnection
+      tags: [whatsapp]
+      summary: Criar conexão WhatsApp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWhatsappBody"
+      responses:
+        "201":
+          description: Conexão criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsappConnection"
+
+  /whatsapp/{id}:
+    delete:
+      operationId: deleteWhatsappConnection
+      tags: [whatsapp]
+      summary: Remover conexão
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removida
+
+  /whatsapp/{id}/qr:
+    get:
+      operationId: getWhatsappQr
+      tags: [whatsapp]
+      summary: Obter QR code para conexão
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: QR code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrCodeResponse"
+
+  /whatsapp/{id}/disconnect:
+    post:
+      operationId: disconnectWhatsapp
+      tags: [whatsapp]
+      summary: Desconectar WhatsApp
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Desconectado
+
+  # QUICK REPLIES
+  /quick-replies:
+    get:
+      operationId: listQuickReplies
+      tags: [quick-replies]
+      summary: Listar respostas rápidas
+      responses:
+        "200":
+          description: Lista de respostas rápidas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QuickReply"
+    post:
+      operationId: createQuickReply
+      tags: [quick-replies]
+      summary: Criar resposta rápida
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuickReplyBody"
+      responses:
+        "201":
+          description: Resposta rápida criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuickReply"
+
+  /quick-replies/{id}:
+    patch:
+      operationId: updateQuickReply
+      tags: [quick-replies]
+      summary: Atualizar resposta rápida
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateQuickReplyBody"
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuickReply"
+    delete:
+      operationId: deleteQuickReply
+      tags: [quick-replies]
+      summary: Remover resposta rápida
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removida
+
+  # TAGS
+  /tags:
+    get:
+      operationId: listTags
+      tags: [tags]
+      summary: Listar tags
+      responses:
+        "200":
+          description: Lista de tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tag"
+    post:
+      operationId: createTag
+      tags: [tags]
+      summary: Criar tag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTagBody"
+      responses:
+        "201":
+          description: Tag criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tag"
+
+  /tags/{id}:
+    delete:
+      operationId: deleteTag
+      tags: [tags]
+      summary: Remover tag
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removida
+
+  # CHATBOT
+  /chatbots:
+    get:
+      operationId: listChatbots
+      tags: [chatbot]
+      summary: Listar chatbots
+      responses:
+        "200":
+          description: Lista de chatbots
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Chatbot"
+    post:
+      operationId: createChatbot
+      tags: [chatbot]
+      summary: Criar chatbot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChatbotBody"
+      responses:
+        "201":
+          description: Chatbot criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chatbot"
+
+  /chatbots/{id}:
+    patch:
+      operationId: updateChatbot
+      tags: [chatbot]
+      summary: Atualizar chatbot
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateChatbotBody"
+      responses:
+        "200":
+          description: Chatbot atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chatbot"
+    delete:
+      operationId: deleteChatbot
+      tags: [chatbot]
+      summary: Remover chatbot
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removido
+
+  # DASHBOARD
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Estatísticas gerais do dashboard
+      responses:
+        "200":
+          description: Estatísticas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/tickets-by-status:
+    get:
+      operationId: getTicketsByStatus
+      tags: [dashboard]
+      summary: Tickets agrupados por status
+      responses:
+        "200":
+          description: Tickets por status
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StatusCount"
+
+  /dashboard/tickets-by-queue:
+    get:
+      operationId: getTicketsByQueue
+      tags: [dashboard]
+      summary: Tickets agrupados por fila
+      responses:
+        "200":
+          description: Tickets por fila
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QueueCount"
+
+  /dashboard/agents-performance:
+    get:
+      operationId: getAgentsPerformance
+      tags: [dashboard]
+      summary: Performance dos atendentes
+      responses:
+        "200":
+          description: Performance
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentPerformance"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Atividade recente
+      responses:
+        "200":
+          description: Atividade recente
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  # SETTINGS
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Buscar configurações do sistema
+      responses:
+        "200":
+          description: Configurações
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemSettings"
+    patch:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Atualizar configurações
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSettingsBody"
+      responses:
+        "200":
+          description: Configurações atualizadas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemSettings"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +966,805 @@ components:
       required:
         - status
 
+    # AUTH
+    LoginBody:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        refreshToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+      required:
+        - token
+        - refreshToken
+        - user
+
+    # USER
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        profile:
+          type: string
+          enum: [admin, user, supervisor]
+        status:
+          type: string
+          enum: [online, offline, busy]
+        avatar:
+          type: ["string", "null"]
+        queueIds:
+          type: array
+          items:
+            type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - email
+        - profile
+        - status
+        - queueIds
+        - createdAt
+
+    CreateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        profile:
+          type: string
+          enum: [admin, user, supervisor]
+        queueIds:
+          type: array
+          items:
+            type: integer
+      required:
+        - name
+        - email
+        - password
+        - profile
+
+    UpdateUserBody:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        profile:
+          type: string
+          enum: [admin, user, supervisor]
+        status:
+          type: string
+          enum: [online, offline, busy]
+        queueIds:
+          type: array
+          items:
+            type: integer
+
+    # CONTACT
+    Contact:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        number:
+          type: string
+        email:
+          type: ["string", "null"]
+        profilePicUrl:
+          type: ["string", "null"]
+        isGroup:
+          type: boolean
+        isBlocked:
+          type: boolean
+        tagIds:
+          type: array
+          items:
+            type: integer
+        extraInfo:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - number
+        - isGroup
+        - isBlocked
+        - tagIds
+        - createdAt
+
+    ContactList:
+      type: object
+      properties:
+        contacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contact"
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+      required:
+        - contacts
+        - total
+        - hasMore
+
+    CreateContactBody:
+      type: object
+      properties:
+        name:
+          type: string
+        number:
+          type: string
+        email:
+          type: string
+        extraInfo:
+          type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+      required:
+        - name
+        - number
+
+    UpdateContactBody:
+      type: object
+      properties:
+        name:
+          type: string
+        number:
+          type: string
+        email:
+          type: string
+        isBlocked:
+          type: boolean
+        extraInfo:
+          type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+
+    # TICKET
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum: [open, pending, closed]
+        lastMessage:
+          type: ["string", "null"]
+        unreadMessages:
+          type: integer
+        contactId:
+          type: integer
+        contact:
+          $ref: "#/components/schemas/Contact"
+        userId:
+          type: ["integer", "null"]
+        user:
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - type: "null"
+        queueId:
+          type: ["integer", "null"]
+        queue:
+          oneOf:
+            - $ref: "#/components/schemas/Queue"
+            - type: "null"
+        whatsappId:
+          type: ["integer", "null"]
+        isGroup:
+          type: boolean
+        channel:
+          type: string
+          enum: [whatsapp, instagram, facebook, email]
+        tagIds:
+          type: array
+          items:
+            type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - status
+        - unreadMessages
+        - contactId
+        - contact
+        - isGroup
+        - channel
+        - tagIds
+        - createdAt
+        - updatedAt
+
+    TicketList:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+      required:
+        - tickets
+        - total
+        - hasMore
+
+    CreateTicketBody:
+      type: object
+      properties:
+        contactId:
+          type: integer
+        queueId:
+          type: ["integer", "null"]
+        whatsappId:
+          type: ["integer", "null"]
+        channel:
+          type: string
+          enum: [whatsapp, instagram, facebook, email]
+      required:
+        - contactId
+        - channel
+
+    UpdateTicketBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [open, pending, closed]
+        userId:
+          type: ["integer", "null"]
+        queueId:
+          type: ["integer", "null"]
+        tagIds:
+          type: array
+          items:
+            type: integer
+
+    # MESSAGE
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+        ticketId:
+          type: integer
+        body:
+          type: string
+        fromMe:
+          type: boolean
+        mediaType:
+          type: string
+          enum: [chat, image, audio, video, document, sticker, location]
+        mediaUrl:
+          type: ["string", "null"]
+        isDeleted:
+          type: boolean
+        read:
+          type: boolean
+        contactId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - ticketId
+        - body
+        - fromMe
+        - mediaType
+        - isDeleted
+        - read
+        - createdAt
+
+    MessageList:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+      required:
+        - messages
+        - total
+        - hasMore
+
+    SendMessageBody:
+      type: object
+      properties:
+        body:
+          type: string
+        mediaType:
+          type: string
+          enum: [chat, image, audio, video, document]
+        mediaUrl:
+          type: string
+        quotedMsgId:
+          type: ["integer", "null"]
+      required:
+        - body
+
+    # QUEUE
+    Queue:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        color:
+          type: string
+        greetingMessage:
+          type: ["string", "null"]
+        outOfHoursMessage:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - color
+        - createdAt
+
+    CreateQueueBody:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+        greetingMessage:
+          type: string
+        outOfHoursMessage:
+          type: string
+      required:
+        - name
+        - color
+
+    UpdateQueueBody:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+        greetingMessage:
+          type: string
+        outOfHoursMessage:
+          type: string
+
+    # WHATSAPP
+    WhatsappConnection:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        status:
+          type: string
+          enum: [CONNECTED, DISCONNECTED, CONNECTING, qrcode, TIMEOUT]
+        qrcode:
+          type: ["string", "null"]
+        battery:
+          type: ["string", "null"]
+        isDefault:
+          type: boolean
+        phoneNumber:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - status
+        - isDefault
+        - createdAt
+
+    CreateWhatsappBody:
+      type: object
+      properties:
+        name:
+          type: string
+        isDefault:
+          type: boolean
+      required:
+        - name
+
+    QrCodeResponse:
+      type: object
+      properties:
+        qrcode:
+          type: string
+        status:
+          type: string
+      required:
+        - qrcode
+        - status
+
+    # QUICK REPLY
+    QuickReply:
+      type: object
+      properties:
+        id:
+          type: integer
+        shortcut:
+          type: string
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - shortcut
+        - message
+        - createdAt
+
+    CreateQuickReplyBody:
+      type: object
+      properties:
+        shortcut:
+          type: string
+        message:
+          type: string
+      required:
+        - shortcut
+        - message
+
+    UpdateQuickReplyBody:
+      type: object
+      properties:
+        shortcut:
+          type: string
+        message:
+          type: string
+
+    # TAG
+    Tag:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        color:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - color
+        - createdAt
+
+    CreateTagBody:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+      required:
+        - name
+        - color
+
+    # CHATBOT
+    Chatbot:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        isActive:
+          type: boolean
+        queueId:
+          type: ["integer", "null"]
+        triggerType:
+          type: string
+          enum: [all, keyword, none]
+        triggerKeyword:
+          type: ["string", "null"]
+        greetingMessage:
+          type: ["string", "null"]
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatbotStep"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - isActive
+        - triggerType
+        - steps
+        - createdAt
+
+    ChatbotStep:
+      type: object
+      properties:
+        id:
+          type: integer
+        label:
+          type: string
+        content:
+          type: string
+        order:
+          type: integer
+      required:
+        - id
+        - label
+        - content
+        - order
+
+    CreateChatbotBody:
+      type: object
+      properties:
+        name:
+          type: string
+        isActive:
+          type: boolean
+        queueId:
+          type: ["integer", "null"]
+        triggerType:
+          type: string
+          enum: [all, keyword, none]
+        triggerKeyword:
+          type: string
+        greetingMessage:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              content:
+                type: string
+              order:
+                type: integer
+            required:
+              - label
+              - content
+              - order
+      required:
+        - name
+        - triggerType
+
+    UpdateChatbotBody:
+      type: object
+      properties:
+        name:
+          type: string
+        isActive:
+          type: boolean
+        queueId:
+          type: ["integer", "null"]
+        triggerType:
+          type: string
+          enum: [all, keyword, none]
+        triggerKeyword:
+          type: string
+        greetingMessage:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              content:
+                type: string
+              order:
+                type: integer
+            required:
+              - label
+              - content
+              - order
+
+    # DASHBOARD
+    DashboardStats:
+      type: object
+      properties:
+        totalTickets:
+          type: integer
+        openTickets:
+          type: integer
+        pendingTickets:
+          type: integer
+        closedTickets:
+          type: integer
+        totalContacts:
+          type: integer
+        totalUsers:
+          type: integer
+        avgResponseTime:
+          type: number
+        ticketsToday:
+          type: integer
+        messagesTotal:
+          type: integer
+      required:
+        - totalTickets
+        - openTickets
+        - pendingTickets
+        - closedTickets
+        - totalContacts
+        - totalUsers
+        - avgResponseTime
+        - ticketsToday
+        - messagesTotal
+
+    StatusCount:
+      type: object
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+      required:
+        - status
+        - count
+
+    QueueCount:
+      type: object
+      properties:
+        queueId:
+          type: ["integer", "null"]
+        queueName:
+          type: string
+        count:
+          type: integer
+      required:
+        - queueName
+        - count
+
+    AgentPerformance:
+      type: object
+      properties:
+        userId:
+          type: integer
+        userName:
+          type: string
+        openTickets:
+          type: integer
+        closedTickets:
+          type: integer
+        avgResponseTime:
+          type: number
+        rating:
+          type: number
+      required:
+        - userId
+        - userName
+        - openTickets
+        - closedTickets
+        - avgResponseTime
+        - rating
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [ticket_created, ticket_closed, message_sent, user_assigned, contact_created]
+        description:
+          type: string
+        userId:
+          type: ["integer", "null"]
+        userName:
+          type: ["string", "null"]
+        ticketId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - description
+        - createdAt
+
+    # SETTINGS
+    SystemSettings:
+      type: object
+      properties:
+        id:
+          type: integer
+        companyName:
+          type: string
+        allowSignup:
+          type: boolean
+        maxUsers:
+          type: integer
+        maxConnections:
+          type: integer
+        userCreationLimit:
+          type: ["integer", "null"]
+        chatbotEnabled:
+          type: boolean
+        openAiKey:
+          type: ["string", "null"]
+        hoursCloseTickets:
+          type: number
+      required:
+        - id
+        - companyName
+        - allowSignup
+        - maxUsers
+        - maxConnections
+        - chatbotEnabled
+        - hoursCloseTickets
+
+    UpdateSettingsBody:
+      type: object
+      properties:
+        companyName:
+          type: string
+        allowSignup:
+          type: boolean
+        maxUsers:
+          type: integer
+        maxConnections:
+          type: integer
+        chatbotEnabled:
+          type: boolean
+        openAiKey:
+          type: string
+        hoursCloseTickets:
+          type: number

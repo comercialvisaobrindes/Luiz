@@ -1,0 +1,195 @@
+import { Router, IRouter } from "express";
+import { eq, and, sql } from "drizzle-orm";
+import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable } from "@workspace/db";
+import { authMiddleware } from "../middlewares/auth";
+
+const router: IRouter = Router();
+
+async function getTicketFull(ticketId: number) {
+  const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));
+  if (!ticket) return null;
+
+  const [contact] = ticket.contactId
+    ? await db.select().from(contactsTable).where(eq(contactsTable.id, ticket.contactId))
+    : [null];
+
+  const [user] = ticket.userId
+    ? await db.select().from(usersTable).where(eq(usersTable.id, ticket.userId))
+    : [null];
+
+  const [queue] = ticket.queueId
+    ? await db.select().from(queuesTable).where(eq(queuesTable.id, ticket.queueId))
+    : [null];
+
+  const tagRows = await db.select().from(ticketTagsTable).where(eq(ticketTagsTable.ticketId, ticketId));
+
+  return {
+    ...ticket,
+    contact: contact ? { ...contact, tagIds: [] } : null,
+    user: user ? { id: user.id, name: user.name, email: user.email, profile: user.profile, status: user.status, avatar: user.avatar, queueIds: [], createdAt: user.createdAt } : null,
+    queue: queue || null,
+    tagIds: tagRows.map((r) => r.tagId),
+  };
+}
+
+router.get("/tickets", authMiddleware, async (req, res): Promise<void> => {
+  const { status, queueId, userId, search, page = "1", limit = "20" } = req.query as Record<string, string>;
+  const pageNum = parseInt(page, 10);
+  const limitNum = parseInt(limit, 10);
+  const offset = (pageNum - 1) * limitNum;
+
+  const conditions = [];
+  if (status) conditions.push(eq(ticketsTable.status, status));
+  if (queueId) conditions.push(eq(ticketsTable.queueId, parseInt(queueId, 10)));
+  if (userId) conditions.push(eq(ticketsTable.userId, parseInt(userId, 10)));
+
+  const baseQuery = conditions.length > 0
+    ? db.select().from(ticketsTable).where(and(...conditions))
+    : db.select().from(ticketsTable);
+
+  const tickets = await baseQuery.orderBy(ticketsTable.updatedAt).limit(limitNum).offset(offset);
+
+  const countCondition = conditions.length > 0 ? and(...conditions) : undefined;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(countCondition);
+
+  const result = await Promise.all(tickets.map((t) => getTicketFull(t.id)));
+  res.json({ tickets: result.filter(Boolean), total: count, hasMore: offset + limitNum < count });
+});
+
+router.post("/tickets", authMiddleware, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as number;
+  const { contactId, queueId, whatsappId, channel } = req.body;
+
+  if (!contactId || !channel) {
+    res.status(400).json({ error: "Contato e canal são obrigatórios" });
+    return;
+  }
+
+  const [ticket] = await db.insert(ticketsTable).values({
+    contactId,
+    queueId: queueId || null,
+    whatsappId: whatsappId || null,
+    channel,
+    status: "pending",
+  }).returning();
+
+  await db.insert(activityTable).values({
+    type: "ticket_created",
+    description: `Ticket #${ticket.id} criado`,
+    userId,
+    ticketId: ticket.id,
+  });
+
+  const result = await getTicketFull(ticket.id);
+  res.status(201).json(result);
+});
+
+router.get("/tickets/:id", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  const result = await getTicketFull(id);
+  if (!result) {
+    res.status(404).json({ error: "Ticket não encontrado" });
+    return;
+  }
+  res.json(result);
+});
+
+router.patch("/tickets/:id", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  const { status, userId, queueId, tagIds } = req.body;
+
+  const updates: Record<string, unknown> = {};
+  if (status) updates.status = status;
+  if (userId !== undefined) updates.userId = userId;
+  if (queueId !== undefined) updates.queueId = queueId;
+
+  if (Object.keys(updates).length > 0) {
+    await db.update(ticketsTable).set(updates).where(eq(ticketsTable.id, id));
+  }
+
+  if (tagIds !== undefined) {
+    await db.delete(ticketTagsTable).where(eq(ticketTagsTable.ticketId, id));
+    if (tagIds.length > 0) {
+      await db.insert(ticketTagsTable).values(tagIds.map((tid: number) => ({ ticketId: id, tagId: tid })));
+    }
+  }
+
+  const result = await getTicketFull(id);
+  if (!result) {
+    res.status(404).json({ error: "Ticket não encontrado" });
+    return;
+  }
+  res.json(result);
+});
+
+router.delete("/tickets/:id", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  const [deleted] = await db.delete(ticketsTable).where(eq(ticketsTable.id, id)).returning();
+  if (!deleted) {
+    res.status(404).json({ error: "Ticket não encontrado" });
+    return;
+  }
+  res.sendStatus(204);
+});
+
+router.patch("/tickets/:id/close", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  const userId = (req as any).userId as number;
+
+  await db.update(ticketsTable).set({ status: "closed" }).where(eq(ticketsTable.id, id));
+  await db.insert(activityTable).values({
+    type: "ticket_closed",
+    description: `Ticket #${id} fechado`,
+    userId,
+    ticketId: id,
+  });
+
+  const result = await getTicketFull(id);
+  if (!result) {
+    res.status(404).json({ error: "Ticket não encontrado" });
+    return;
+  }
+  res.json(result);
+});
+
+router.patch("/tickets/:id/reopen", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  await db.update(ticketsTable).set({ status: "open" }).where(eq(ticketsTable.id, id));
+  const result = await getTicketFull(id);
+  if (!result) {
+    res.status(404).json({ error: "Ticket não encontrado" });
+    return;
+  }
+  res.json(result);
+});
+
+router.patch("/tickets/:id/accept", authMiddleware, async (req, res): Promise<void> => {
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(raw, 10);
+  const userId = (req as any).userId as number;
+
+  await db.update(ticketsTable).set({ status: "open", userId }).where(eq(ticketsTable.id, id));
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  await db.insert(activityTable).values({
+    type: "user_assigned",
+    description: `Ticket #${id} aceito por ${user?.name || "agente"}`,
+    userId,
+    userName: user?.name,
+    ticketId: id,
+  });
+
+  const result = await getTicketFull(id);
+  if (!result) {
+    res.status(404).json({ error: "Ticket não encontrado" });
+    return;
+  }
+  res.json(result);
+});
+
+export default router;
