@@ -12,19 +12,28 @@ function AddContactModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
   const createContact = useCreateContact();
   const [form, setForm] = useState({ name: "", number: "", email: "", origin: "WhatsApp" });
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<"name" | "number" | "">("");
 
   const handleSave = async () => {
-    if (!form.name.trim()) { setError("Nome é obrigatório"); return; }
-    if (!form.number.trim()) { setError("Telefone é obrigatório"); return; }
-    await createContact.mutateAsync({
-      name: form.name.trim(),
-      number: form.number.replace(/\D/g, ""),
-      email: form.email.trim() || undefined,
-      extraInfo: JSON.stringify({ origin: form.origin }),
-      isGroup: false,
-    } as any);
-    onSaved();
-    onClose();
+    if (!form.name.trim()) { setError("Nome é obrigatório"); setErrorField("name"); return; }
+    if (!form.number.trim()) { setError("Telefone é obrigatório"); setErrorField("number"); return; }
+    try {
+      await createContact.mutateAsync({
+        name: form.name.trim(),
+        number: form.number.replace(/\D/g, ""),
+        email: form.email.trim() || undefined,
+        extraInfo: JSON.stringify({ origin: form.origin }),
+        isGroup: false,
+      } as any);
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      const body = err?.data || err?.response?.data || {};
+      const msg = body?.error || err?.message || "Erro ao salvar contato";
+      const field = body?.field || "";
+      setError(msg);
+      setErrorField(field as any);
+    }
   };
 
   return (
@@ -38,16 +47,20 @@ function AddContactModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
           {error && <div className="text-xs text-red-400 bg-red-500/10 px-3 py-2 rounded-lg">{error}</div>}
           <input
             autoFocus
-            className="w-full bg-[#111214] border border-[#22c55e]/50 rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e] transition-colors"
+            className={cn("w-full bg-[#111214] border rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none transition-colors",
+              errorField === "name" ? "border-red-500 focus:border-red-500" : "border-[#22c55e]/50 focus:border-[#22c55e]"
+            )}
             placeholder="Nome completo"
             value={form.name}
-            onChange={e => { setError(""); setForm({ ...form, name: e.target.value }); }}
+            onChange={e => { setError(""); setErrorField(""); setForm({ ...form, name: e.target.value }); }}
           />
           <input
-            className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors"
+            className={cn("w-full bg-[#111214] border rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none transition-colors",
+              errorField === "number" ? "border-red-500 focus:border-red-500" : "border-white/5 focus:border-[#22c55e]/40"
+            )}
             placeholder="Telefone (ex: 5511999999999)"
             value={form.number}
-            onChange={e => { setError(""); setForm({ ...form, number: e.target.value }); }}
+            onChange={e => { setError(""); setErrorField(""); setForm({ ...form, number: e.target.value }); }}
           />
           <input
             className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors"
@@ -95,20 +108,30 @@ function ContactInfoModal({ contact, onClose, onSaved, onDeleted }: { contact: a
     origin: extraInfo.origin || "WhatsApp",
     tagIds: contact.tagIds || [],
   });
+  const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<"name" | "number" | "">("");
 
   const handleSave = async () => {
-    await updateContact.mutateAsync({
-      id: contact.id,
-      data: {
-        name: form.name,
-        number: form.number.replace(/\D/g, ""),
-        email: form.email || undefined,
-        extraInfo: JSON.stringify({ origin: form.origin }),
-        tagIds: form.tagIds,
-      } as any,
-    });
-    onSaved();
-    onClose();
+    try {
+      await updateContact.mutateAsync({
+        id: contact.id,
+        data: {
+          name: form.name,
+          number: form.number.replace(/\D/g, ""),
+          email: form.email || undefined,
+          extraInfo: JSON.stringify({ origin: form.origin }),
+          tagIds: form.tagIds,
+        } as any,
+      });
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      const body = err?.data || err?.response?.data || {};
+      const msg = body?.error || err?.message || "Erro ao salvar contato";
+      const field = body?.field || "";
+      setError(msg);
+      setErrorField(field as any);
+    }
   };
 
   const handleDelete = async () => {
@@ -133,13 +156,14 @@ function ContactInfoModal({ contact, onClose, onSaved, onDeleted }: { contact: a
           <button onClick={onClose} className="text-zinc-400 hover:text-white transition-colors"><X className="h-5 w-5" /></button>
         </div>
         <div className="p-5 space-y-3">
+          {error && <div className="text-xs text-red-400 bg-red-500/10 px-3 py-2 rounded-lg border border-red-500/20">{error}</div>}
           <div>
             <label className="text-xs text-zinc-500 block mb-1">Nome</label>
-            <input className="w-full bg-[#111214] border border-[#22c55e]/50 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e] transition-colors" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+            <input className={cn("w-full bg-[#111214] border rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none transition-colors", errorField === "name" ? "border-red-500 focus:border-red-500" : "border-[#22c55e]/50 focus:border-[#22c55e]")} value={form.name} onChange={e => { setError(""); setErrorField(""); setForm({ ...form, name: e.target.value }); }} />
           </div>
           <div>
             <label className="text-xs text-zinc-500 block mb-1">Telefone</label>
-            <input className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors" value={form.number} onChange={e => setForm({ ...form, number: e.target.value })} />
+            <input className={cn("w-full bg-[#111214] border rounded-lg px-3 py-2.5 text-sm text-zinc-200 outline-none transition-colors", errorField === "number" ? "border-red-500 focus:border-red-500" : "border-white/5 focus:border-[#22c55e]/40")} value={form.number} onChange={e => { setError(""); setErrorField(""); setForm({ ...form, number: e.target.value }); }} />
           </div>
           <div>
             <label className="text-xs text-zinc-500 block mb-1">Email</label>

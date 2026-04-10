@@ -1,8 +1,36 @@
 import { Router, IRouter } from "express";
-import { eq, ilike, or, sql, inArray } from "drizzle-orm";
+import { eq, ilike, or, sql, inArray, and, ne } from "drizzle-orm";
 import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable } from "@workspace/db";
 import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { broadcast } from "../lib/sse";
+
+/**
+ * Normalize a Brazilian phone number to a canonical form for duplicate detection.
+ * Strips non-digits, then removes the extra "9" digit added to 8-digit mobile numbers.
+ * Example: "5511987654321" (13 digits) → "551187654321" (12 digits)
+ * Example: "11987654321" (11 digits) → "1187654321" (10 digits)
+ */
+function normalizePhone(num: string): string {
+  const digits = num.replace(/\D/g, "");
+  // Brazilian number WITH country code: 55 + DDD (2 digits) + 9 + 8 digits = 13 digits
+  if (digits.length === 13 && digits.startsWith("55")) {
+    const ddd = digits.slice(2, 4);
+    const rest = digits.slice(4);
+    // If 9th digit exists and the number has 9 digits after DDD, strip the leading 9
+    if (rest.length === 9 && rest.startsWith("9")) {
+      return "55" + ddd + rest.slice(1);
+    }
+  }
+  // Without country code: DDD (2 digits) + 9 + 8 digits = 11 digits
+  if (digits.length === 11) {
+    const ddd = digits.slice(0, 2);
+    const rest = digits.slice(2);
+    if (rest.length === 9 && rest.startsWith("9")) {
+      return ddd + rest.slice(1);
+    }
+  }
+  return digits;
+}
 
 const router: IRouter = Router();
 
@@ -40,7 +68,28 @@ router.post("/contacts", authMiddleware, async (req, res): Promise<void> => {
     res.status(400).json({ error: "Nome e número são obrigatórios" });
     return;
   }
-  const [contact] = await db.insert(contactsTable).values({ name, number, email, extraInfo }).returning();
+
+  // Duplicate name check (case-insensitive)
+  const [existingName] = await db.select({ id: contactsTable.id, name: contactsTable.name })
+    .from(contactsTable)
+    .where(ilike(contactsTable.name, name.trim()))
+    .limit(1);
+  if (existingName) {
+    res.status(409).json({ error: `Já existe um contato com o nome "${existingName.name}" cadastrado.`, field: "name" });
+    return;
+  }
+
+  // Duplicate number check (normalize to handle +9 digit variation)
+  const normalizedNew = normalizePhone(number);
+  const allContacts = await db.select({ id: contactsTable.id, number: contactsTable.number, name: contactsTable.name })
+    .from(contactsTable);
+  const duplicate = allContacts.find(c => normalizePhone(c.number || "") === normalizedNew);
+  if (duplicate) {
+    res.status(409).json({ error: `Já existe um contato com este número cadastrado (${duplicate.name}).`, field: "number" });
+    return;
+  }
+
+  const [contact] = await db.insert(contactsTable).values({ name, number: number.replace(/\D/g, ""), email, extraInfo }).returning();
   if (tagIds.length > 0) {
     await db.insert(contactTagsTable).values(tagIds.map((tid: number) => ({ contactId: contact.id, tagId: tid })));
   }
@@ -87,9 +136,34 @@ router.patch("/contacts/:id", authMiddleware, async (req, res): Promise<void> =>
   const id = parseInt(raw, 10);
   const { name, number, email, isBlocked, extraInfo, tagIds } = req.body;
 
+  // Duplicate name check (excluding current contact)
+  if (name) {
+    const [existingName] = await db.select({ id: contactsTable.id, name: contactsTable.name })
+      .from(contactsTable)
+      .where(and(ilike(contactsTable.name, name.trim()), ne(contactsTable.id, id)))
+      .limit(1);
+    if (existingName) {
+      res.status(409).json({ error: `Já existe um contato com o nome "${existingName.name}" cadastrado.`, field: "name" });
+      return;
+    }
+  }
+
+  // Duplicate number check (excluding current contact, normalize +9 variation)
+  if (number) {
+    const normalizedNew = normalizePhone(number);
+    const otherContacts = await db.select({ id: contactsTable.id, number: contactsTable.number, name: contactsTable.name })
+      .from(contactsTable)
+      .where(ne(contactsTable.id, id));
+    const duplicate = otherContacts.find(c => normalizePhone(c.number || "") === normalizedNew);
+    if (duplicate) {
+      res.status(409).json({ error: `Já existe um contato com este número cadastrado (${duplicate.name}).`, field: "number" });
+      return;
+    }
+  }
+
   const updates: Record<string, unknown> = {};
   if (name) updates.name = name;
-  if (number) updates.number = number;
+  if (number) updates.number = number.replace(/\D/g, "");
   if (email !== undefined) updates.email = email;
   if (isBlocked !== undefined) updates.isBlocked = isBlocked;
   if (extraInfo !== undefined) updates.extraInfo = extraInfo;
