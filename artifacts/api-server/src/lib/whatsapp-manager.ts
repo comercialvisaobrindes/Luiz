@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable } from "@workspace/db";
+import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable } from "@workspace/db";
 import { eq, and, isNull, or } from "drizzle-orm";
 import { broadcast } from "./sse";
 
@@ -166,6 +166,14 @@ class WhatsappManager extends EventEmitter {
         if (jid.endsWith("@lid")) { console.log(`[WA] ${connectionId} skip: lid jid`); continue; }
 
         const isGroupMsg = jid.endsWith("@g.us");
+        // Check settings: skip group messages if ignoreGroups is enabled
+        if (isGroupMsg) {
+          const [settings] = await db.select({ ignoreGroups: settingsTable.ignoreGroups }).from(settingsTable).limit(1);
+          if (settings?.ignoreGroups) {
+            console.log(`[WA] ${connectionId} skip: group message ignored (ignoreGroups=true)`);
+            continue;
+          }
+        }
         // For fromMe=true + notify: check if waMessageId already in DB (sent by CRM → already saved).
         // If NOT in DB, it was sent from the phone — process and save it.
         // For fromMe=true + append: always process (history sync from phone/WhatsApp Web).

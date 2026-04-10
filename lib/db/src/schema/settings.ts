@@ -12,6 +12,7 @@ export const settingsTable = pgTable("settings", {
   chatbotEnabled: boolean("chatbot_enabled").notNull().default(true),
   openAiKey: text("open_ai_key"),
   hoursCloseTickets: real("hours_close_tickets").notNull().default(24),
+  ignoreGroups: boolean("ignore_groups").notNull().default(false),
 });
 
 export const insertSettingsSchema = createInsertSchema(settingsTable).omit({ id: true });

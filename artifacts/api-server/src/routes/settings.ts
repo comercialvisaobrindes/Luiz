@@ -17,7 +17,7 @@ router.get("/settings", authMiddleware, async (_req, res): Promise<void> => {
 });
 
 router.patch("/settings", authMiddleware, async (req, res): Promise<void> => {
-  const { companyName, allowSignup, maxUsers, maxConnections, chatbotEnabled, openAiKey, hoursCloseTickets } = req.body;
+  const { companyName, allowSignup, maxUsers, maxConnections, chatbotEnabled, openAiKey, hoursCloseTickets, ignoreGroups } = req.body;
 
   let [settings] = await db.select().from(settingsTable);
   if (!settings) {
@@ -33,6 +33,7 @@ router.patch("/settings", authMiddleware, async (req, res): Promise<void> => {
   if (chatbotEnabled !== undefined) updates.chatbotEnabled = chatbotEnabled;
   if (openAiKey !== undefined) updates.openAiKey = openAiKey;
   if (hoursCloseTickets !== undefined) updates.hoursCloseTickets = hoursCloseTickets;
+  if (ignoreGroups !== undefined) updates.ignoreGroups = ignoreGroups;
 
   const [updated] = await db.update(settingsTable).set(updates).where(eq(settingsTable.id, settings.id)).returning();
   res.json(updated);

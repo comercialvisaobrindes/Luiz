@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Check, GripVertical } from "lucide-react";
+import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Check, GripVertical, Tag, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useListTags } from "@workspace/api-client-react";
 
 interface Deal {
   id: number;
@@ -10,7 +11,7 @@ interface Deal {
   email: string;
   value: number;
   origin: string;
-  tags: string[];
+  tagIds: number[];
   notes: string;
   columnId: string;
   createdAt: string;
@@ -33,7 +34,7 @@ const INITIAL_COLS: Column[] = [
 ];
 
 const SAMPLE_DEALS: Deal[] = [
-  { id: 1, contactName: "Devconnectai", phone: "555199579150", email: "", value: 0, origin: "WhatsApp", tags: [], notes: "", columnId: "lead-novo", createdAt: "2026-04-09T21:12:15Z" },
+  { id: 1, contactName: "Devconnectai", phone: "555199579150", email: "", value: 0, origin: "WhatsApp", tagIds: [], notes: "", columnId: "lead-novo", createdAt: "2026-04-09T21:12:15Z" },
 ];
 
 function timeSince(date: string) {
@@ -50,12 +51,18 @@ function DealModal({ deal, columns, onClose, onUpdate, onDelete, onNavigateToCon
   const [editValue, setEditValue] = useState(false);
   const [value, setValue] = useState(deal.value);
   const [notes, setNotes] = useState(deal.notes);
-  const [newTag, setNewTag] = useState("");
-  const [tags, setTags] = useState(deal.tags);
+  const [tagIds, setTagIds] = useState<number[]>(deal.tagIds);
+  const [showTagPicker, setShowTagPicker] = useState(false);
   const col = columns.find(c => c.id === deal.columnId);
+  const { data: tagsData } = useListTags();
+  const allTags = (tagsData as any) || [];
 
-  const handleSaveValue = () => { onUpdate({ ...deal, value, notes, tags }); setEditValue(false); };
-  const addTag = () => { if (newTag.trim()) { const t = [...tags, newTag.trim()]; setTags(t); onUpdate({ ...deal, tags: t }); setNewTag(""); } };
+  const handleSaveValue = () => { onUpdate({ ...deal, value, notes, tagIds }); setEditValue(false); };
+  const toggleTag = (id: number) => {
+    const next = tagIds.includes(id) ? tagIds.filter(t => t !== id) : [...tagIds, id];
+    setTagIds(next);
+    onUpdate({ ...deal, tagIds: next });
+  };
   const handleMoveColumn = (colId: string) => { onUpdate({ ...deal, columnId: colId }); onClose(); };
 
   return (
@@ -155,14 +162,43 @@ function DealModal({ deal, columns, onClose, onUpdate, onDelete, onNavigateToCon
               </div>
               <div>
                 <div className="text-xs text-zinc-500 mb-2">Tags</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {tags.map((tag) => (
-                    <span key={tag} className="flex items-center gap-1 text-xs px-2 py-0.5 bg-[#22c55e]/10 text-[#22c55e] rounded-full">
-                      {tag}
-                      <button onClick={() => { const t = tags.filter(t => t !== tag); setTags(t); onUpdate({ ...deal, tags: t }); }} className="hover:text-red-400 ml-0.5"><X className="h-2.5 w-2.5" /></button>
-                    </span>
-                  ))}
-                  <input className="bg-transparent border border-dashed border-zinc-600 rounded-full px-2 py-0.5 text-xs text-zinc-400 w-20 outline-none placeholder:text-zinc-600" placeholder="+ Tag" value={newTag} onChange={(e) => setNewTag(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addTag()} />
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {tagIds.map((id) => {
+                    const t = allTags.find((t: any) => t.id === id);
+                    if (!t) return null;
+                    return (
+                      <span key={id} className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: t.color + "22", color: t.color, border: `1px solid ${t.color}44` }}>
+                        {t.name}
+                        <button onClick={() => toggleTag(id)} className="hover:opacity-60 ml-0.5"><X className="h-2.5 w-2.5" /></button>
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="relative">
+                  <button
+                    onClick={() => setShowTagPicker(v => !v)}
+                    className="flex items-center gap-1.5 text-xs px-2.5 py-1 bg-[#111214] border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:border-[#22c55e]/50 hover:text-[#22c55e] transition-colors"
+                  >
+                    <Tag className="h-3 w-3" /> Adicionar tag <ChevronDown className="h-3 w-3" />
+                  </button>
+                  {showTagPicker && allTags.length > 0 && (
+                    <div className="absolute top-8 left-0 z-50 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl p-2 min-w-[180px]">
+                      {allTags.map((t: any) => (
+                        <button
+                          key={t.id}
+                          onClick={() => toggleTag(t.id)}
+                          className={cn("w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors hover:bg-white/5", tagIds.includes(t.id) && "bg-white/5")}
+                        >
+                          <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: t.color }} />
+                          <span className="text-zinc-200">{t.name}</span>
+                          {tagIds.includes(t.id) && <Check className="h-3 w-3 text-[#22c55e] ml-auto" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {showTagPicker && allTags.length === 0 && (
+                    <div className="absolute top-8 left-0 z-50 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl p-3 text-xs text-zinc-500">Nenhuma tag criada</div>
+                  )}
                 </div>
               </div>
             </div>
@@ -208,7 +244,7 @@ function AddDealForm({ colId, onSave, onClose }: AddDealFormProps) {
       <input className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none" placeholder="Telefone" value={phone} onChange={e => setPhone(e.target.value)} />
       <input type="number" className="w-full bg-[#1a1c1e] border border-white/5 rounded px-2 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none" placeholder="Valor R$" value={value} onChange={e => setValue(e.target.value)} />
       <div className="flex gap-1.5">
-        <button onClick={() => { if (name.trim()) onSave({ contactName: name, phone, email: "", value: Number(value) || 0, origin: "Manual", tags: [], notes: "", columnId: colId }); onClose(); }} className="flex-1 py-1.5 bg-[#22c55e] text-black text-xs font-medium rounded hover:bg-[#16a34a] transition-colors">Adicionar</button>
+        <button onClick={() => { if (name.trim()) onSave({ contactName: name, phone, email: "", value: Number(value) || 0, origin: "Manual", tagIds: [], notes: "", columnId: colId }); onClose(); }} className="flex-1 py-1.5 bg-[#22c55e] text-black text-xs font-medium rounded hover:bg-[#16a34a] transition-colors">Adicionar</button>
         <button onClick={onClose} className="px-3 py-1.5 bg-zinc-800 text-zinc-400 text-xs rounded hover:bg-zinc-700 transition-colors">✕</button>
       </div>
     </div>
@@ -228,6 +264,8 @@ export default function Crm() {
   const [draggingDealId, setDraggingDealId] = useState<number | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
   const [, navigate] = useLocation();
+  const { data: tagsData } = useListTags();
+  const allTags = (tagsData as any) || [];
 
   const addDeal = (colId: string, data: Omit<Deal, "id" | "createdAt" | "columnId">) => {
     setDeals(prev => [...prev, { ...data, id: Date.now(), createdAt: new Date().toISOString(), columnId: colId }]);
@@ -350,6 +388,22 @@ export default function Crm() {
                         </div>
                         <span className="text-[10px] text-zinc-600 flex-shrink-0">{timeSince(deal.createdAt)}</span>
                       </div>
+                      {deal.tagIds.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {deal.tagIds.slice(0, 3).map(id => {
+                            const t = allTags.find((t: any) => t.id === id);
+                            if (!t) return null;
+                            return (
+                              <span key={id} className="text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ background: t.color + "22", color: t.color }}>
+                                {t.name}
+                              </span>
+                            );
+                          })}
+                          {deal.tagIds.length > 3 && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-zinc-800 text-zinc-500">+{deal.tagIds.length - 3}</span>
+                          )}
+                        </div>
+                      )}
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <button
