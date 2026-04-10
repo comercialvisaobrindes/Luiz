@@ -1,7 +1,7 @@
 import { Router, IRouter } from "express";
-import { eq, ilike, or, sql } from "drizzle-orm";
+import { eq, ilike, or, sql, inArray } from "drizzle-orm";
 import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable } from "@workspace/db";
-import { authMiddleware } from "../middlewares/auth";
+import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { broadcast } from "../lib/sse";
 
 const router: IRouter = Router();
@@ -46,6 +46,29 @@ router.post("/contacts", authMiddleware, async (req, res): Promise<void> => {
   }
   const result = await getContactWithTags(contact.id);
   res.status(201).json(result);
+});
+
+// Bulk delete contacts — admin only (must be before /:id to avoid "bulk" matching as an id)
+router.delete("/contacts/bulk", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
+  const { ids } = req.body as { ids: number[] };
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "Forneça uma lista de IDs" });
+    return;
+  }
+  const validIds = ids.map(Number).filter(n => !isNaN(n));
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "IDs inválidos" });
+    return;
+  }
+  const tickets = await db.select({ id: ticketsTable.id }).from(ticketsTable).where(inArray(ticketsTable.contactId, validIds));
+  if (tickets.length > 0) {
+    const ticketIds = tickets.map(t => t.id);
+    await db.delete(messagesTable).where(inArray(messagesTable.ticketId, ticketIds));
+    await db.delete(ticketsTable).where(inArray(ticketsTable.id, ticketIds));
+  }
+  await db.delete(contactTagsTable).where(inArray(contactTagsTable.contactId, validIds));
+  await db.delete(contactsTable).where(inArray(contactsTable.id, validIds));
+  res.json({ deleted: validIds.length });
 });
 
 router.get("/contacts/:id", authMiddleware, async (req, res): Promise<void> => {
@@ -146,3 +169,4 @@ router.delete("/contacts/:id", authMiddleware, async (req, res): Promise<void> =
 });
 
 export default router;
+

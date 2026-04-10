@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useListContacts, useCreateContact, useUpdateContact, useDeleteContact, useListTags, getListContactsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Search, Upload, Download, Plus, Phone, MessageSquare, Mail, Tag, Trash2, X, Pencil, ChevronDown } from "lucide-react";
+import { Search, Upload, Download, Plus, Phone, MessageSquare, Mail, Tag, Trash2, X, Pencil, ChevronDown, CheckSquare, Square, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
 
 const ORIGINS = ["WhatsApp", "Facebook", "Instagram", "E-mail", "Indicação", "Site", "Outro"];
 
@@ -83,11 +84,10 @@ function AddContactModal({ onClose, onSaved }: { onClose: () => void; onSaved: (
 function ContactInfoModal({ contact, onClose, onSaved, onDeleted }: { contact: any; onClose: () => void; onSaved: () => void; onDeleted: () => void }) {
   const updateContact = useUpdateContact();
   const deleteContact = useDeleteContact();
-  const { data: tagsData } = useListTags();
-  const allTags: any[] = (tagsData as any) || [];
+  const { data: tagsData } = useListTags() as any;
+  const allTags = tagsData?.tags || tagsData?.data || (Array.isArray(tagsData) ? tagsData : []);
 
   const extraInfo = (() => { try { return JSON.parse(contact.extraInfo || "{}"); } catch { return {}; } })();
-
   const [form, setForm] = useState({
     name: contact.name || "",
     number: contact.number || "",
@@ -199,21 +199,122 @@ function ContactInfoModal({ contact, onClose, onSaved, onDeleted }: { contact: a
   );
 }
 
+function BulkDeleteConfirmModal({
+  count,
+  onConfirm,
+  onClose,
+  loading,
+}: {
+  count: number;
+  onConfirm: () => void;
+  onClose: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[400px] shadow-2xl">
+        <div className="flex items-center justify-between p-5 border-b border-white/5">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-full bg-red-500/15 flex items-center justify-center">
+              <Trash2 className="h-4 w-4 text-red-400" />
+            </div>
+            <h2 className="font-bold text-white text-base">Excluir em massa</h2>
+          </div>
+          <button onClick={onClose} className="text-zinc-400 hover:text-white transition-colors"><X className="h-5 w-5" /></button>
+        </div>
+        <div className="p-5">
+          <p className="text-sm text-zinc-300 mb-1">
+            Você está prestes a excluir <span className="font-semibold text-white">{count} contato{count !== 1 ? "s" : ""}</span>.
+          </p>
+          <p className="text-xs text-zinc-500 mb-5">
+            Todos os tickets e conversas relacionados também serão removidos. Esta ação é <span className="text-red-400 font-medium">irreversível</span>.
+          </p>
+          <div className="flex gap-3">
+            <button onClick={onClose} disabled={loading} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 disabled:opacity-50 transition-colors">
+              Cancelar
+            </button>
+            <button onClick={onConfirm} disabled={loading} className="flex-1 py-2.5 bg-red-500 text-white text-sm font-medium rounded-lg hover:bg-red-600 disabled:opacity-50 transition-colors">
+              {loading ? "Excluindo..." : `Excluir ${count}`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Contacts() {
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [selectedContact, setSelectedContact] = useState<any>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const isAdmin = user?.profile === "admin";
 
   const { data } = useListContacts({ searchParam: search, pageNumber: "1", pageSize: "100" } as any);
   const rawData = data as any;
   const contactList: any[] = rawData?.contacts || rawData?.data || (Array.isArray(rawData) ? rawData : []);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() });
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: getListContactsQueryKey() });
+    setSelectedIds(new Set());
+  };
+
+  const allSelected = contactList.length > 0 && contactList.every(c => selectedIds.has(c.id));
+  const someSelected = selectedIds.size > 0;
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(contactList.map(c => c.id)));
+    }
+  };
+
+  const toggleSelect = (id: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    setBulkDeleting(true);
+    try {
+      const token = localStorage.getItem("crm_token");
+      const apiBase = import.meta.env.VITE_API_URL || "/api";
+      const res = await fetch(`${apiBase}/contacts/bulk`, {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Erro ao excluir contatos");
+        return;
+      }
+      setShowBulkDeleteConfirm(false);
+      refresh();
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
 
   return (
     <div className="flex flex-col h-full bg-[#0d0f10]">
+      {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
         <h1 className="font-bold text-white text-lg">
           Contatos <span className="text-zinc-500 font-normal text-base">({contactList.length})</span>
@@ -231,6 +332,7 @@ export default function Contacts() {
         </div>
       </div>
 
+      {/* Search & Filters */}
       <div className="flex items-center gap-3 px-6 py-3 border-b border-white/5">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
@@ -246,10 +348,64 @@ export default function Contacts() {
         </button>
       </div>
 
+      {/* Bulk Action Bar — admin only, shows when items are selected */}
+      {isAdmin && someSelected && (
+        <div className="flex items-center gap-3 px-6 py-2.5 bg-[#22c55e]/8 border-b border-[#22c55e]/20">
+          <div className="flex items-center gap-2 flex-1">
+            <CheckSquare className="h-4 w-4 text-[#22c55e]" />
+            <span className="text-sm font-medium text-white">
+              {selectedIds.size} contato{selectedIds.size !== 1 ? "s" : ""} selecionado{selectedIds.size !== 1 ? "s" : ""}
+            </span>
+            <button
+              onClick={toggleSelectAll}
+              className="text-xs text-zinc-400 hover:text-white ml-2 transition-colors underline underline-offset-2"
+            >
+              {allSelected ? "Desmarcar todos" : `Selecionar todos (${contactList.length})`}
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowBulkDeleteConfirm(true)}
+              className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-colors"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Excluir selecionados
+            </button>
+            <button
+              onClick={clearSelection}
+              className="h-7 w-7 flex items-center justify-center rounded-lg text-zinc-500 hover:text-white hover:bg-white/10 transition-colors"
+              title="Limpar seleção"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Table */}
       <div className="flex-1 overflow-auto">
         <table className="w-full">
           <thead className="sticky top-0 bg-[#111214] border-b border-white/5">
             <tr>
+              {isAdmin && (
+                <th className="px-4 py-3 w-10">
+                  <button
+                    onClick={toggleSelectAll}
+                    className="flex items-center justify-center text-zinc-500 hover:text-[#22c55e] transition-colors"
+                    title={allSelected ? "Desmarcar todos" : "Selecionar todos"}
+                  >
+                    {allSelected ? (
+                      <CheckSquare className="h-4 w-4 text-[#22c55e]" />
+                    ) : someSelected ? (
+                      <div className="h-4 w-4 rounded border-2 border-[#22c55e] bg-[#22c55e]/20 flex items-center justify-center">
+                        <div className="h-1.5 w-1.5 rounded-sm bg-[#22c55e]" />
+                      </div>
+                    ) : (
+                      <Square className="h-4 w-4" />
+                    )}
+                  </button>
+                </th>
+              )}
               <th className="text-left text-xs text-zinc-500 font-medium px-6 py-3">Nome</th>
               <th className="text-left text-xs text-zinc-500 font-medium px-4 py-3">Número</th>
               <th className="text-left text-xs text-zinc-500 font-medium px-4 py-3">Email</th>
@@ -260,7 +416,11 @@ export default function Contacts() {
           </thead>
           <tbody>
             {contactList.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-16 text-sm text-zinc-600">Nenhum contato encontrado</td></tr>
+              <tr>
+                <td colSpan={isAdmin ? 7 : 6} className="text-center py-16 text-sm text-zinc-600">
+                  Nenhum contato encontrado
+                </td>
+              </tr>
             ) : (
               contactList.map((contact: any) => {
                 const name = contact.name || contact.number || "+";
@@ -270,16 +430,36 @@ export default function Contacts() {
                 const createdAt = contact.createdAt ? new Date(contact.createdAt).toLocaleString("pt-BR") : "";
                 const phoneHref = `tel:+${contact.number}`;
                 const mailHref = contact.email ? `mailto:${contact.email}` : null;
+                const isSelected = selectedIds.has(contact.id);
 
                 return (
                   <tr
                     key={contact.id}
-                    className="border-b border-white/5 hover:bg-white/[0.02] transition-colors cursor-pointer"
+                    className={cn(
+                      "border-b border-white/5 transition-colors cursor-pointer",
+                      isSelected
+                        ? "bg-[#22c55e]/5 hover:bg-[#22c55e]/8"
+                        : "hover:bg-white/[0.02]"
+                    )}
                     onClick={() => setSelectedContact(contact)}
                   >
+                    {isAdmin && (
+                      <td className="px-4 py-3 w-10" onClick={e => toggleSelect(contact.id, e)}>
+                        <button className="flex items-center justify-center text-zinc-500 hover:text-[#22c55e] transition-colors">
+                          {isSelected ? (
+                            <CheckSquare className="h-4 w-4 text-[#22c55e]" />
+                          ) : (
+                            <Square className="h-4 w-4" />
+                          )}
+                        </button>
+                      </td>
+                    )}
                     <td className="px-6 py-3">
                       <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-xs font-bold text-[#22c55e] flex-shrink-0">
+                        <div className={cn(
+                          "h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 transition-colors",
+                          isSelected ? "bg-[#22c55e]/30 text-[#22c55e]" : "bg-[#22c55e]/20 text-[#22c55e]"
+                        )}>
                           {initial}
                         </div>
                         <span className="text-sm text-white font-medium">{name}</span>
@@ -339,6 +519,14 @@ export default function Contacts() {
         </table>
       </div>
 
+      {/* Admin badge — non-admin notice */}
+      {!isAdmin && (
+        <div className="px-6 py-2 border-t border-white/5 flex items-center gap-2">
+          <ShieldAlert className="h-3.5 w-3.5 text-zinc-600" />
+          <span className="text-xs text-zinc-600">Ações em massa disponíveis apenas para administradores</span>
+        </div>
+      )}
+
       {showAdd && (
         <AddContactModal
           onClose={() => setShowAdd(false)}
@@ -352,6 +540,15 @@ export default function Contacts() {
           onClose={() => setSelectedContact(null)}
           onSaved={refresh}
           onDeleted={refresh}
+        />
+      )}
+
+      {showBulkDeleteConfirm && (
+        <BulkDeleteConfirmModal
+          count={selectedIds.size}
+          onConfirm={handleBulkDelete}
+          onClose={() => setShowBulkDeleteConfirm(false)}
+          loading={bulkDeleting}
         />
       )}
     </div>
