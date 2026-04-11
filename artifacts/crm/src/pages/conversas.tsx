@@ -913,7 +913,7 @@ export default function Conversas() {
   const allTicketList: any[] = rawTickets?.tickets || rawTickets?.data || (Array.isArray(rawTickets) ? rawTickets : []);
 
   const { data: pendingCountData } = useListTickets({ status: "pending", isGroup: "false", limit: 1 } as any, { query: { refetchInterval: 10000 } });
-  const { data: groupCountData } = useListTickets({ isGroup: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
+  const { data: groupCountData } = useListTickets({ isGroup: "true", unread: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
   const pendingCount = (pendingCountData as any)?.total || 0;
   const groupCount = (groupCountData as any)?.total || 0;
 
@@ -970,7 +970,13 @@ export default function Conversas() {
 
   const handleClose = async (reason: string, obs: string) => {
     if (!selectedId) return;
-    await authFetch(`/tickets/${selectedId}/close`, { method: "PATCH", body: JSON.stringify({ closeReason: reason, closeObservation: obs }) });
+    const ticket = ticketList.find((t: any) => t.id === selectedId);
+    if (ticket?.isGroup) {
+      // Grupos são excluídos do funil ao encerrar (não apenas fechados)
+      await authFetch(`/tickets/${selectedId}`, { method: "DELETE" });
+    } else {
+      await authFetch(`/tickets/${selectedId}/close`, { method: "PATCH", body: JSON.stringify({ closeReason: reason, closeObservation: obs }) });
+    }
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
     setSelectedId(null);
     setShowInfo(false);
