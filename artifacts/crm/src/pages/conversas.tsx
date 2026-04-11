@@ -1040,8 +1040,10 @@ export default function Conversas() {
 
   const { data: pendingCountData } = useListTickets({ status: "pending", isGroup: "false", limit: 1 } as any, { query: { refetchInterval: 10000 } });
   const { data: groupCountData } = useListTickets({ isGroup: "true", unread: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
+  const { data: unreadCountData } = useListTickets({ status: "open,pending", isGroup: "false", unread: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
   const pendingCount = (pendingCountData as any)?.total || 0;
   const groupCount = (groupCountData as any)?.total || 0;
+  const unreadCount = (unreadCountData as any)?.total || 0;
 
   const ticketList = useMemo(() => {
     return [...allTicketList].sort((a: any, b: any) =>
@@ -1252,7 +1254,8 @@ export default function Conversas() {
               <t.icon className="h-3.5 w-3.5" />
               <span>{t.label}</span>
               {t.id === "grupos" && groupCount > 0 && <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-[#22c55e] text-black">{groupCount > 99 ? "99+" : groupCount}</span>}
-              {t.id === "abertas" && pendingCount > 0 && <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-yellow-500 text-black">{pendingCount > 99 ? "99+" : pendingCount}</span>}
+              {t.id === "abertas" && unreadCount > 0 && <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-[#22c55e] text-black">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+              {t.id === "abertas" && pendingCount > 0 && unreadCount === 0 && <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-yellow-500 text-black">{pendingCount > 99 ? "99+" : pendingCount}</span>}
             </button>
           ))}
         </div>

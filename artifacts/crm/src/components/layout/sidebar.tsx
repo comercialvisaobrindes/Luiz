@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
+import { useListTickets } from "@workspace/api-client-react";
 import {
   Home,
   BarChart2,
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/", label: "Início", icon: Home, exact: true },
   { href: "/relatorios", label: "Relatórios", icon: BarChart2 },
-  { href: "/conversas", label: "Conversas", icon: MessageSquare },
+  { href: "/conversas", label: "Conversas", icon: MessageSquare, showUnread: true },
   { href: "/chatbots", label: "Chatbots", icon: Bot },
   { href: "/crm", label: "CRM", icon: Briefcase },
   { href: "/contatos", label: "Contatos", icon: Users },
@@ -41,6 +42,12 @@ export function Sidebar() {
   const { theme, setTheme, logo } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const isAdmin = user?.profile === "admin";
+
+  const { data: unreadData } = useListTickets(
+    { status: "open,pending", isGroup: "false", unread: "true", limit: 1 } as any,
+    { query: { refetchInterval: 15000 } }
+  );
+  const unreadCount = (unreadData as any)?.total || 0;
 
   const isActive = (href: string, exact?: boolean) => {
     if (exact) return location === href;
@@ -97,17 +104,28 @@ export function Sidebar() {
       <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-0.5">
         {NAV_ITEMS.filter(item => !(item as any).adminOnly || isAdmin).map((item) => {
           const active = isActive(item.href, (item as any).exact);
+          const showBadge = (item as any).showUnread && unreadCount > 0;
           return (
             <Link key={item.href} href={item.href}>
               <div
                 className={cn(
-                  "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer",
+                  "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer relative",
                   active
                     ? "bg-[#22c55e] text-black font-medium"
                     : "text-zinc-400 hover:bg-white/5 hover:text-white"
                 )}
               >
-                <item.icon className="h-4 w-4 flex-shrink-0" />
+                <div className="relative flex-shrink-0">
+                  <item.icon className="h-4 w-4" />
+                  {showBadge && (
+                    <span className={cn(
+                      "absolute -top-1.5 -right-1.5 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold",
+                      active ? "bg-black text-[#22c55e]" : "bg-[#22c55e] text-black"
+                    )}>
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </div>
                 {!collapsed && <span>{item.label}</span>}
               </div>
             </Link>
