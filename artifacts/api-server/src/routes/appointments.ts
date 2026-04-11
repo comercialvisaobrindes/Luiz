@@ -16,7 +16,7 @@ router.get("/appointments", authMiddleware, async (req, res): Promise<void> => {
 
 router.post("/appointments", authMiddleware, async (req, res): Promise<void> => {
   const { title, description, date, time, contactId } = req.body;
-  const userId = (req as any).user?.id;
+  const userId = (req as any).userId;
   if (!title || !date || !time) {
     res.status(400).json({ error: "Título, data e hora são obrigatórios" });
     return;

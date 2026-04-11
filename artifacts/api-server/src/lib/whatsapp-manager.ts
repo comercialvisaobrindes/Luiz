@@ -444,6 +444,30 @@ class WhatsappManager extends EventEmitter {
     return result?.key?.id ?? undefined;
   }
 
+  async sendMediaMessage(
+    connectionId: number,
+    jid: string,
+    buffer: Buffer,
+    mimeType: string,
+    filename: string,
+    caption?: string
+  ): Promise<string | undefined> {
+    const session = this.sessions.get(connectionId);
+    if (!session) throw new Error(`Sessão ${connectionId} não está ativa`);
+    let content: any;
+    if (mimeType.startsWith("image/")) {
+      content = { image: buffer, caption: caption || "", mimetype: mimeType };
+    } else if (mimeType.startsWith("audio/")) {
+      content = { audio: buffer, mimetype: mimeType, ptt: mimeType.includes("ogg") };
+    } else if (mimeType.startsWith("video/")) {
+      content = { video: buffer, caption: caption || "", mimetype: mimeType };
+    } else {
+      content = { document: buffer, mimetype: mimeType, fileName: filename, caption: caption || "" };
+    }
+    const result = await session.sock.sendMessage(jid, content);
+    return result?.key?.id ?? undefined;
+  }
+
   isActive(connectionId: number): boolean {
     return this.sessions.has(connectionId);
   }

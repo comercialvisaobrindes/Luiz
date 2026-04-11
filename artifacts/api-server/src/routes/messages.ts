@@ -4,6 +4,17 @@ import { db, messagesTable, ticketsTable, activityTable, contactsTable } from "@
 import { authMiddleware } from "../middlewares/auth";
 import { waManager } from "../lib/whatsapp-manager";
 import { broadcast } from "../lib/sse";
+import multer from "multer";
+import path from "path";
+import { mkdirSync } from "fs";
+
+const MEDIA_DIR = path.join(process.cwd(), "uploads", "media");
+mkdirSync(MEDIA_DIR, { recursive: true });
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 30 * 1024 * 1024 },
+});
 
 const router: IRouter = Router();
 
@@ -93,6 +104,90 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
   }
 
   res.status(201).json(message);
+});
+
+// ─── Send Media ──────────────────────────────────────────────────────────────
+router.post("/tickets/:ticketId/send-media", authMiddleware, upload.single("file"), async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.ticketId) ? req.params.ticketId[0] : req.params.ticketId;
+  const ticketId = parseInt(rawId, 10);
+  const userId = (req as any).userId as number;
+  const file = (req as any).file;
+
+  if (!file) {
+    res.status(400).json({ error: "Arquivo é obrigatório" });
+    return;
+  }
+
+  const mimeType: string = file.mimetype || "application/octet-stream";
+  const filename: string = file.originalname || "file";
+
+  // Determine mediaType for DB
+  let mediaType = "document";
+  if (mimeType.startsWith("image/")) mediaType = "image";
+  else if (mimeType.startsWith("audio/")) mediaType = "audio";
+  else if (mimeType.startsWith("video/")) mediaType = "video";
+
+  // Save file to disk for serving via /api/media/
+  const ext = path.extname(filename) || "";
+  const savedName = `${Date.now()}_${Math.random().toString(36).slice(2)}${ext}`;
+  const savedPath = path.join(MEDIA_DIR, savedName);
+  require("fs").writeFileSync(savedPath, file.buffer);
+  const mediaUrl = `/api/media/${savedName}`;
+
+  const [message] = await db.insert(messagesTable).values({
+    ticketId,
+    body: filename,
+    fromMe: true,
+    mediaType,
+    mediaUrl,
+    read: true,
+  }).returning();
+
+  await db.update(ticketsTable).set({
+    lastMessage: `[${mediaType}] ${filename}`,
+    status: "open",
+    updatedAt: new Date(),
+    unreadMessages: 0,
+  }).where(eq(ticketsTable.id, ticketId));
+
+  await db.insert(activityTable).values({
+    type: "media_sent",
+    description: `Mídia enviada (${mediaType}) no ticket #${ticketId}`,
+    userId,
+    ticketId,
+  });
+
+  broadcast("ticket_message", { ticketId, body: filename, fromMe: true, mediaType });
+
+  // Try to send via WhatsApp
+  try {
+    const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, ticketId));
+    if (ticket?.whatsappId && ticket?.contactId && ticket?.channel === "whatsapp") {
+      const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, ticket.contactId));
+      if (contact?.number && waManager.isActive(ticket.whatsappId)) {
+        const jid = contact.number.includes("@") ? contact.number : `${contact.number}@s.whatsapp.net`;
+        const waMessageId = await waManager.sendMediaMessage(ticket.whatsappId, jid, file.buffer, mimeType, filename);
+        if (waMessageId) {
+          await db.update(messagesTable).set({ waMessageId }).where(eq(messagesTable.id, message.id));
+        }
+      }
+    }
+  } catch (e: any) {
+    console.error(`[MEDIA] Failed to send media via WhatsApp:`, e?.message);
+  }
+
+  res.status(201).json({ ...message, mediaUrl });
+});
+
+// ─── Serve media files ────────────────────────────────────────────────────────
+router.get("/media/:filename", async (req, res): Promise<void> => {
+  const filename = req.params.filename.replace(/\.\./g, "");
+  const filepath = path.join(MEDIA_DIR, filename);
+  if (!require("fs").existsSync(filepath)) {
+    res.status(404).json({ error: "Arquivo não encontrado" });
+    return;
+  }
+  res.sendFile(filepath);
 });
 
 export default router;

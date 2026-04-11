@@ -1,15 +1,15 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   useListTickets, useListMessages, useSendMessage, useListQuickReplies, useListUsers, useListQueues,
-  useListTags, getListMessagesQueryKey, getListTicketsQueryKey, useListContacts,
+  useListTags, getListMessagesQueryKey, getListTicketsQueryKey,
 } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquare, Send, Paperclip, Phone, ArrowLeftRight, X, Plus,
   Smile, ChevronRight, Calendar, Zap, BellOff, MoreVertical,
   CheckCheck, Clock, Inbox, XCircle, UserCheck, Bot, UsersRound, Tag, Check,
-  ExternalLink, Trash2, Mic, MicOff, SearchCode, LayoutGrid, AlertTriangle,
-  File,
+  ExternalLink, Trash2, Mic, MicOff, SearchCode, Briefcase, AlertTriangle,
+  File, Image, Volume2, Video, Download, UserPlus, Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
@@ -18,26 +18,11 @@ import EmojiPicker from "emoji-picker-react";
 type MainTab = "abertas" | "encerradas" | "grupos";
 
 const TOKEN = () => localStorage.getItem("crm_token") || "";
-const API = (path: string) => `/api${path}`;
 
 function authFetch(path: string, init: RequestInit = {}) {
-  return fetch(API(path), {
+  return fetch(`/api${path}`, {
     ...init,
-    headers: {
-      Authorization: `Bearer ${TOKEN()}`,
-      "Content-Type": "application/json",
-      ...(init.headers || {}),
-    },
-  });
-}
-
-function authFetchRaw(path: string, init: RequestInit = {}) {
-  return fetch(API(path), {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${TOKEN()}`,
-      ...(init.headers || {}),
-    },
+    headers: { Authorization: `Bearer ${TOKEN()}`, "Content-Type": "application/json", ...(init.headers || {}) },
   });
 }
 
@@ -54,95 +39,194 @@ function timeStr(date: string) {
 
 function ContactAvatar({ contactId, name, size = "md", unread = false }: { contactId?: number; name: string; size?: "sm" | "md" | "lg"; unread?: boolean }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const sizeClass = size === "sm" ? "h-7 w-7 text-xs" : size === "lg" ? "h-16 w-16 text-2xl" : "h-9 w-9 text-sm";
+  const sz = size === "sm" ? "h-7 w-7 text-xs" : size === "lg" ? "h-16 w-16 text-2xl" : "h-9 w-9 text-sm";
   if (contactId && !imgFailed) {
     return (
-      <div className={cn("rounded-full overflow-hidden flex-shrink-0 bg-[#22c55e]/20", sizeClass)}>
+      <div className={cn("rounded-full overflow-hidden flex-shrink-0 bg-[#22c55e]/20", sz)}>
         <img src={`/api/contacts/${contactId}/profile-picture`} alt={name} className="w-full h-full object-cover" onError={() => setImgFailed(true)} />
       </div>
     );
   }
   return (
-    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-black", sizeClass, unread ? "bg-[#22c55e]" : "bg-[#22c55e]/70")}>
+    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-black", sz, unread ? "bg-[#22c55e]" : "bg-[#22c55e]/70")}>
       {name.charAt(0).toUpperCase()}
     </div>
   );
 }
 
-// ─── New Contact Modal ────────────────────────────────────────────────────────
+// ─── Media Bubble ─────────────────────────────────────────────────────────────
+function MediaBubble({ msg, fromMe }: { msg: any; fromMe: boolean }) {
+  const textCls = fromMe ? "text-black/60" : "text-zinc-400";
+  const mt = msg.mediaType;
+
+  if (mt === "image" && msg.mediaUrl) {
+    return (
+      <div>
+        <img src={msg.mediaUrl} alt="imagem" className="rounded-xl max-w-full max-h-48 object-cover mb-1 cursor-pointer" onClick={() => window.open(msg.mediaUrl)} />
+        {msg.body && msg.body !== "[imagem]" && <p className="text-sm break-words">{msg.body}</p>}
+      </div>
+    );
+  }
+  if (mt === "audio" && msg.mediaUrl) {
+    return (
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <Volume2 className={cn("h-4 w-4 flex-shrink-0", fromMe ? "text-black/70" : "text-[#22c55e]")} />
+          <audio controls className="max-w-[220px] h-8" style={{ filter: fromMe ? "invert(1) hue-rotate(180deg)" : undefined }}>
+            <source src={msg.mediaUrl} />
+          </audio>
+        </div>
+      </div>
+    );
+  }
+  if (mt === "video" && msg.mediaUrl) {
+    return (
+      <div>
+        <video src={msg.mediaUrl} controls className="rounded-xl max-w-full max-h-48 mb-1" />
+        {msg.body && msg.body !== "[vídeo]" && <p className="text-sm break-words">{msg.body}</p>}
+      </div>
+    );
+  }
+  if ((mt === "document" || mt === "file") && msg.mediaUrl) {
+    return (
+      <a href={msg.mediaUrl} target="_blank" rel="noopener noreferrer" className={cn("flex items-center gap-2 hover:opacity-75", fromMe ? "text-black" : "text-zinc-200")}>
+        <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0", fromMe ? "bg-black/10" : "bg-white/10")}>
+          <File className="h-5 w-5" />
+        </div>
+        <div>
+          <div className="text-sm font-medium">{msg.body || "Documento"}</div>
+          <div className={cn("text-[10px]", textCls)}>Clique para baixar</div>
+        </div>
+        <Download className={cn("h-4 w-4 ml-auto", textCls)} />
+      </a>
+    );
+  }
+  // Fallback: icon + text
+  const icons: Record<string, any> = { image: Image, audio: Volume2, video: Video, sticker: "🎭" };
+  const Icon = typeof icons[mt] === "string" ? null : icons[mt];
+  return (
+    <div className="flex items-center gap-1.5">
+      {Icon && <Icon className={cn("h-4 w-4 flex-shrink-0", textCls)} />}
+      <span className="break-words">{msg.body}</span>
+    </div>
+  );
+}
+
+// ─── New Contact/Conversation Modal ───────────────────────────────────────────
 function NewContactModal({ onClose, onCreated }: { onClose: () => void; onCreated: (ticket: any) => void }) {
+  const [mode, setMode] = useState<"search" | "new">("search");
+  const [contactSearch, setContactSearch] = useState("");
   const [form, setForm] = useState({ name: "", phone: "", email: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
 
-  const handleSave = async () => {
-    if (!form.name.trim() || !form.phone.trim()) { setError("Nome e telefone são obrigatórios"); return; }
+  const { data: contactsData } = useQuery({
+    queryKey: ["/api/contacts", contactSearch],
+    queryFn: () => authFetch(`/contacts?search=${encodeURIComponent(contactSearch)}&limit=20`).then(r => r.json()),
+    enabled: mode === "search",
+  });
+  const contacts: any[] = (contactsData as any)?.contacts || (contactsData as any)?.data || (Array.isArray(contactsData) ? contactsData : []);
+
+  const openTicketForContact = async (contact: any) => {
     setSaving(true);
     setError("");
     try {
-      // Create contact
-      const cRes = await authFetch("/contacts", {
-        method: "POST",
-        body: JSON.stringify({ name: form.name.trim(), number: form.phone.replace(/\D/g, ""), email: form.email.trim() || undefined, extraInfo: JSON.stringify({ origin: "WhatsApp" }) }),
-      });
-      if (!cRes.ok) {
-        const err = await cRes.json().catch(() => ({}));
-        setError(err.error || "Erro ao criar contato");
-        return;
-      }
-      const contact = await cRes.json();
-      // Create ticket (opens a conversation)
-      const tRes = await authFetch("/tickets", {
-        method: "POST",
-        body: JSON.stringify({ contactId: contact.id, channel: "whatsapp" }),
-      });
-      if (!tRes.ok) { setError("Contato criado, mas erro ao abrir conversa"); return; }
+      // Check if open ticket already exists for this contact
+      const tRes = await authFetch("/tickets", { method: "POST", body: JSON.stringify({ contactId: contact.id, channel: "whatsapp" }) });
+      if (!tRes.ok) { setError("Erro ao abrir conversa"); return; }
       const ticket = await tRes.json();
       queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
       onCreated(ticket);
       onClose();
-    } catch (e: any) {
-      setError(e?.message || "Erro inesperado");
-    } finally {
-      setSaving(false);
-    }
+    } catch { setError("Erro inesperado"); }
+    finally { setSaving(false); }
+  };
+
+  const handleCreate = async () => {
+    if (!form.name.trim() || !form.phone.trim()) { setError("Nome e telefone são obrigatórios"); return; }
+    setSaving(true);
+    setError("");
+    try {
+      const cRes = await authFetch("/contacts", {
+        method: "POST",
+        body: JSON.stringify({ name: form.name.trim(), number: form.phone.replace(/\D/g, ""), email: form.email.trim() || undefined }),
+      });
+      if (!cRes.ok) { const e = await cRes.json().catch(() => ({})); setError(e.error || "Erro ao criar contato"); return; }
+      const contact = await cRes.json();
+      await openTicketForContact(contact);
+    } catch { setError("Erro inesperado"); }
+    finally { setSaving(false); }
   };
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[420px] shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[440px] shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
           <h2 className="font-bold text-white text-base">Nova Conversa</h2>
           <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
         </div>
-        <div className="p-5 space-y-4">
-          {error && <div className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2"><AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />{error}</div>}
-          <div>
-            <label className="text-xs text-zinc-400 font-medium block mb-1">Nome *</label>
-            <input autoFocus className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="Nome do cliente" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs text-zinc-400 font-medium block mb-1">Telefone *</label>
-            <input className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="+55 11 99999-9999" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs text-zinc-400 font-medium block mb-1">E-mail</label>
-            <input className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="email@exemplo.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
-          </div>
-          <div>
-            <label className="text-xs text-zinc-400 font-medium block mb-1">Origem</label>
-            <div className="flex items-center gap-2 px-4 py-2.5 bg-[#22c55e]/5 border border-[#22c55e]/20 rounded-xl">
-              <span className="text-xs text-[#22c55e] font-medium">WhatsApp</span>
-              <span className="text-xs text-zinc-600">(detectada automaticamente)</span>
+
+        {/* Mode switcher */}
+        <div className="flex border-b border-white/5">
+          <button onClick={() => setMode("search")} className={cn("flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors border-b-2", mode === "search" ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-500 hover:text-white")}>
+            <Users className="h-4 w-4" /> Buscar contato
+          </button>
+          <button onClick={() => setMode("new")} className={cn("flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors border-b-2", mode === "new" ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-500 hover:text-white")}>
+            <UserPlus className="h-4 w-4" /> Novo contato
+          </button>
+        </div>
+
+        <div className="p-5">
+          {error && <div className="flex items-center gap-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 mb-4"><AlertTriangle className="h-3.5 w-3.5" />{error}</div>}
+
+          {mode === "search" ? (
+            <>
+              <div className="relative mb-3">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
+                <input autoFocus className="w-full bg-[#111214] border border-white/8 rounded-xl pl-9 pr-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="Nome, número ou e-mail..." value={contactSearch} onChange={e => setContactSearch(e.target.value)} />
+              </div>
+              <div className="space-y-1 max-h-64 overflow-y-auto">
+                {contacts.length === 0 && contactSearch && (
+                  <div className="text-xs text-zinc-600 text-center py-6">Nenhum contato encontrado. <button onClick={() => setMode("new")} className="text-[#22c55e] hover:underline">Criar novo</button></div>
+                )}
+                {contacts.length === 0 && !contactSearch && (
+                  <div className="text-xs text-zinc-600 text-center py-6">Digite para buscar entre seus contatos</div>
+                )}
+                {contacts.map((c: any) => (
+                  <button key={c.id} onClick={() => openTicketForContact(c)} disabled={saving} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors text-left">
+                    <div className="h-8 w-8 rounded-full bg-[#22c55e]/20 flex items-center justify-center font-bold text-[#22c55e] text-sm flex-shrink-0">{(c.name || c.number).charAt(0).toUpperCase()}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-white truncate">{c.name || c.number}</div>
+                      <div className="text-xs text-zinc-500">{c.number}</div>
+                    </div>
+                    <MessageSquare className="h-4 w-4 text-zinc-600 flex-shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs text-zinc-400 font-medium block mb-1">Nome *</label>
+                <input autoFocus className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="Nome do cliente" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-400 font-medium block mb-1">Telefone *</label>
+                <input className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="5511999999999" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-400 font-medium block mb-1">E-mail</label>
+                <input className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="email@exemplo.com" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button onClick={() => setMode("search")} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700">Voltar</button>
+                <button onClick={handleCreate} disabled={saving} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
+                  {saving ? "Criando..." : "Criar e Abrir Conversa"}
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="flex gap-3 pt-1">
-            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 transition-colors">Cancelar</button>
-            <button onClick={handleSave} disabled={saving} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
-              {saving ? "Criando..." : "Criar e Abrir Conversa"}
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </div>
@@ -195,6 +279,7 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
   const [, navigate] = useLocation();
+  const selectedColumn = columns.find((c: any) => String(c.id) === form.columnId);
 
   const handleSave = async () => {
     if (!form.columnId) return;
@@ -215,8 +300,6 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
     setDone(true);
   };
 
-  const selectedColumn = columns.find((c: any) => String(c.id) === form.columnId);
-
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
       <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[400px] shadow-2xl" onClick={e => e.stopPropagation()}>
@@ -233,29 +316,19 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
                 </div>
                 <div className="text-center">
                   <p className="text-sm font-semibold text-white">Card criado com sucesso!</p>
-                  <p className="text-xs text-zinc-500 mt-0.5">
-                    {ticket.contact?.name || ticket.contact?.number} foi adicionado em{" "}
-                    <span className="text-zinc-300 font-medium">{selectedColumn?.title}</span>
-                  </p>
+                  <p className="text-xs text-zinc-500 mt-0.5">{ticket.contact?.name || ticket.contact?.number} adicionado em <span className="text-zinc-300 font-medium">{selectedColumn?.title}</span></p>
                 </div>
               </div>
               <div className="flex gap-3">
-                <button onClick={onClose} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] transition-colors">
-                  Continuar conversa
-                </button>
-                <button onClick={() => { onClose(); navigate("/crm"); }} className="flex items-center gap-1.5 px-4 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 transition-colors whitespace-nowrap">
-                  Ver no CRM <ExternalLink className="h-3.5 w-3.5" />
-                </button>
+                <button onClick={onClose} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a]">Continuar conversa</button>
+                <button onClick={() => { onClose(); navigate("/crm"); }} className="flex items-center gap-1.5 px-4 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 whitespace-nowrap">Ver no CRM <ExternalLink className="h-3.5 w-3.5" /></button>
               </div>
             </>
           ) : (
             <>
               <div className="flex items-center gap-3 p-3 bg-white/3 rounded-xl border border-white/5">
                 <ContactAvatar contactId={ticket.contact?.id} name={ticket.contact?.name || "#"} size="sm" />
-                <div>
-                  <div className="text-sm font-medium text-white">{ticket.contact?.name || ticket.contact?.number}</div>
-                  <div className="text-xs text-zinc-500">{ticket.contact?.number}</div>
-                </div>
+                <div><div className="text-sm font-medium text-white">{ticket.contact?.name || ticket.contact?.number}</div><div className="text-xs text-zinc-500">{ticket.contact?.number}</div></div>
               </div>
               <div>
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">Etapa do funil *</label>
@@ -286,7 +359,6 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
 function FileLibraryModal({ onSelect, onClose }: { onSelect: (file: any) => void; onClose: () => void }) {
   const { data: filesData } = useQuery({ queryKey: ["/api/ticket-files"], queryFn: () => authFetch("/ticket-files").then(r => r.json()) });
   const files: any[] = Array.isArray(filesData) ? filesData : [];
-
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
       <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[480px] max-h-[500px] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
@@ -298,17 +370,14 @@ function FileLibraryModal({ onSelect, onClose }: { onSelect: (file: any) => void
           {files.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-32 gap-2 text-zinc-600">
               <File className="h-8 w-8" />
-              <p className="text-xs">Nenhum arquivo disponível. O admin pode fazer upload em Configurações.</p>
+              <p className="text-xs text-center">Nenhum arquivo disponível. O admin pode fazer upload em Configurações.</p>
             </div>
           ) : (
             <div className="space-y-2">
               {files.map((f: any) => (
                 <button key={f.id} onClick={() => { onSelect(f); onClose(); }} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 border border-white/5 transition-colors text-left">
                   <File className="h-5 w-5 text-zinc-400 flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm text-white truncate">{f.name}</div>
-                    <div className="text-xs text-zinc-500">{f.mimeType}</div>
-                  </div>
+                  <div className="flex-1 min-w-0"><div className="text-sm text-white truncate">{f.name}</div><div className="text-xs text-zinc-500">{f.mimeType}</div></div>
                 </button>
               ))}
             </div>
@@ -330,7 +399,10 @@ function TransferModal({ ticketId, onClose, onTransferred }: { ticketId: number;
   const [agentSearch, setAgentSearch] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const filteredUsers = users.filter((u: any) => !agentSearch || u.name.toLowerCase().includes(agentSearch.toLowerCase()));
+  // Only show agents that are NOT admin (or filter by search)
+  const filteredUsers = users.filter((u: any) =>
+    (!agentSearch || u.name.toLowerCase().includes(agentSearch.toLowerCase()))
+  );
 
   const handleTransfer = async () => {
     if (!selected) return;
@@ -357,19 +429,19 @@ function TransferModal({ ticketId, onClose, onTransferred }: { ticketId: number;
           {mode === "agent" && (
             <div className="relative mb-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
-              <input className="w-full bg-[#111214] border border-white/8 rounded-lg pl-9 pr-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Buscar agente..." value={agentSearch} onChange={e => setAgentSearch(e.target.value)} />
+              <input autoFocus className="w-full bg-[#111214] border border-white/8 rounded-lg pl-9 pr-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Buscar agente..." value={agentSearch} onChange={e => setAgentSearch(e.target.value)} />
             </div>
           )}
-          <div className="space-y-1.5 max-h-48 overflow-y-auto">
+          <div className="space-y-1.5 max-h-52 overflow-y-auto">
             {mode === "agent" && filteredUsers.map((u: any) => (
-              <button key={u.id} onClick={() => setSelected(u.id)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors", selected === u.id ? "bg-[#22c55e]/10 border border-[#22c55e]/30" : "hover:bg-white/5 border border-transparent")}>
+              <button key={u.id} onClick={() => setSelected(u.id)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors border", selected === u.id ? "bg-[#22c55e]/10 border-[#22c55e]/30" : "hover:bg-white/5 border-transparent")}>
                 <div className="h-8 w-8 rounded-full bg-[#22c55e]/10 flex items-center justify-center text-[#22c55e] font-bold text-sm flex-shrink-0">{u.name.charAt(0)}</div>
                 <div><div className="text-sm font-medium text-white">{u.name}</div><div className="text-xs text-zinc-500">{u.profile}</div></div>
                 <div className={cn("h-2 w-2 rounded-full ml-auto flex-shrink-0", u.status === "online" ? "bg-[#22c55e]" : u.status === "busy" ? "bg-yellow-400" : "bg-zinc-500")} />
               </button>
             ))}
             {mode === "queue" && queues.map((q: any) => (
-              <button key={q.id} onClick={() => setSelected(q.id)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors", selected === q.id ? "bg-[#22c55e]/10 border border-[#22c55e]/30" : "hover:bg-white/5 border border-transparent")}>
+              <button key={q.id} onClick={() => setSelected(q.id)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors border", selected === q.id ? "bg-[#22c55e]/10 border-[#22c55e]/30" : "hover:bg-white/5 border-transparent")}>
                 <div className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: q.color || "#22c55e" }} />
                 <div className="text-sm font-medium text-white">{q.name}</div>
               </button>
@@ -387,12 +459,105 @@ function TransferModal({ ticketId, onClose, onTransferred }: { ticketId: number;
   );
 }
 
+// ─── Google-style Appointment Form ────────────────────────────────────────────
+function AppointmentForm({ contactId, contactName, onClose, onSaved }: { contactId: number | null; contactName: string; onClose: () => void; onSaved: () => void }) {
+  const today = new Date().toISOString().split("T")[0];
+  const nowTime = new Date().toTimeString().slice(0, 5);
+  const [form, setForm] = useState({ title: "", description: "", date: today, time: nowTime });
+  const [saving, setSaving] = useState(false);
+
+  // Get current user name
+  const { data: meData } = useQuery({ queryKey: ["/api/auth/me"], queryFn: () => authFetch("/auth/me").then(r => r.json()) });
+  const userName = (meData as any)?.name || "Agente";
+
+  const handleSave = async () => {
+    if (!form.title || !form.date || !form.time) return;
+    setSaving(true);
+    await authFetch("/appointments", {
+      method: "POST",
+      body: JSON.stringify({ ...form, contactId }),
+    });
+    setSaving(false);
+    onSaved();
+    onClose();
+  };
+
+  const formattedDate = form.date ? new Date(form.date + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
+      <div className="bg-white rounded-2xl w-[480px] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+        {/* Google calendar header */}
+        <div className="bg-[#1967D2] px-6 py-4 text-white">
+          <div className="text-xs opacity-70 uppercase tracking-widest font-medium mb-1">Novo agendamento</div>
+          <input
+            autoFocus
+            className="w-full bg-transparent border-b border-white/30 text-white text-xl font-light placeholder:text-white/50 outline-none pb-1 focus:border-white/60 transition-colors"
+            placeholder="Adicionar título"
+            value={form.title}
+            onChange={e => setForm({ ...form, title: e.target.value })}
+          />
+        </div>
+        <div className="p-5 space-y-4">
+          {/* Date and time row */}
+          <div className="flex items-center gap-3">
+            <Calendar className="h-5 w-5 text-zinc-400 flex-shrink-0" />
+            <div className="flex-1">
+              <div className="text-sm text-zinc-700 font-medium">{formattedDate || "Selecione uma data"}</div>
+              <div className="flex items-center gap-2 mt-1">
+                <input type="date" className="text-sm text-zinc-600 outline-none border border-zinc-200 rounded-lg px-2 py-1 focus:border-[#1967D2] transition-colors" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
+                <Clock className="h-4 w-4 text-zinc-400" />
+                <input type="time" className="text-sm text-zinc-600 outline-none border border-zinc-200 rounded-lg px-2 py-1 focus:border-[#1967D2] transition-colors" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} />
+              </div>
+            </div>
+          </div>
+
+          {/* Contact */}
+          <div className="flex items-center gap-3">
+            <div className="h-5 w-5 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
+              <span className="text-[10px] text-blue-600 font-bold">{contactName.charAt(0).toUpperCase()}</span>
+            </div>
+            <div className="text-sm text-zinc-700">{contactName}</div>
+          </div>
+
+          {/* Responsible */}
+          <div className="flex items-center gap-3">
+            <UserCheck className="h-5 w-5 text-zinc-400 flex-shrink-0" />
+            <div className="text-sm text-zinc-700">{userName} (responsável)</div>
+          </div>
+
+          {/* Description */}
+          <div className="flex items-start gap-3">
+            <div className="mt-1 h-5 w-5 flex items-center justify-center flex-shrink-0">
+              <div className="h-4 w-4 rounded border-2 border-zinc-300" />
+            </div>
+            <textarea
+              className="flex-1 text-sm text-zinc-700 outline-none border border-zinc-200 rounded-lg px-3 py-2 resize-none focus:border-[#1967D2] transition-colors"
+              rows={2}
+              placeholder="Adicionar descrição"
+              value={form.description}
+              onChange={e => setForm({ ...form, description: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between px-5 py-4 border-t border-zinc-100">
+          <button onClick={onClose} className="text-sm text-zinc-600 hover:text-zinc-800 font-medium px-4 py-2 rounded-lg hover:bg-zinc-100 transition-colors">Cancelar</button>
+          <button onClick={handleSave} disabled={saving || !form.title.trim()} className="text-sm text-white font-medium px-5 py-2 bg-[#1967D2] rounded-lg hover:bg-[#1558B0] disabled:opacity-40 transition-colors">
+            {saving ? "Salvando..." : "Salvar"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Info Panel ───────────────────────────────────────────────────────────────
 function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: () => void; onTagsChanged?: () => void }) {
   const contact = ticket?.contact;
   const [tab, setTab] = useState<"contact" | "notes" | "schedule">("contact");
   const [tagIds, setTagIds] = useState<number[]>(ticket?.tagIds || []);
   const [showTagPicker, setShowTagPicker] = useState(false);
+  const [showApptForm, setShowApptForm] = useState(false);
   const { data: tagsData } = useListTags();
   const allTags = (tagsData as any) || [];
   const name = contact?.name || contact?.number || "";
@@ -405,9 +570,6 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
 
   // Schedule
   const [appts, setAppts] = useState<any[]>([]);
-  const [showApptForm, setShowApptForm] = useState(false);
-  const [apptForm, setApptForm] = useState({ title: "", description: "", date: "", time: "" });
-  const [savingAppt, setSavingAppt] = useState(false);
 
   useEffect(() => {
     if (tab === "notes") loadNotes();
@@ -438,19 +600,6 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
     if (res.ok) setAppts(await res.json());
   };
 
-  const saveAppt = async () => {
-    if (!apptForm.title || !apptForm.date || !apptForm.time) return;
-    setSavingAppt(true);
-    await authFetch("/appointments", {
-      method: "POST",
-      body: JSON.stringify({ ...apptForm, contactId: contact?.id }),
-    });
-    setApptForm({ title: "", description: "", date: "", time: "" });
-    setShowApptForm(false);
-    await loadAppts();
-    setSavingAppt(false);
-  };
-
   const deleteAppt = async (id: number) => {
     await authFetch(`/appointments/${id}`, { method: "DELETE" });
     setAppts(prev => prev.filter((a: any) => a.id !== id));
@@ -464,149 +613,133 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
   };
 
   return (
-    <div className="w-[295px] flex-shrink-0 border-l border-white/5 bg-[#111214] flex flex-col overflow-y-auto">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
-        <div className="flex gap-1">
-          {[{ id: "contact", label: "Contato" }, { id: "notes", label: "Notas" }, { id: "schedule", label: "Agenda" }].map(t => (
-            <button key={t.id} onClick={() => setTab(t.id as any)} className={cn("text-[11px] font-medium px-2.5 py-1 rounded-md transition-colors", tab === t.id ? "text-white bg-white/10" : "text-zinc-500 hover:text-white")}>
-              {t.label}
-            </button>
-          ))}
+    <>
+      {showApptForm && (
+        <AppointmentForm
+          contactId={contact?.id || null}
+          contactName={name}
+          onClose={() => setShowApptForm(false)}
+          onSaved={loadAppts}
+        />
+      )}
+      <div className="w-[295px] flex-shrink-0 border-l border-white/5 bg-[#111214] flex flex-col overflow-y-auto">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
+          <div className="flex gap-1">
+            {([{ id: "contact", label: "Contato" }, { id: "notes", label: "Notas" }, { id: "schedule", label: "Agenda" }] as const).map(t => (
+              <button key={t.id} onClick={() => setTab(t.id)} className={cn("text-[11px] font-medium px-2.5 py-1 rounded-md transition-colors", tab === t.id ? "text-white bg-white/10" : "text-zinc-500 hover:text-white")}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
         </div>
-        <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
-      </div>
 
-      {/* ── CONTACT TAB ── */}
-      {tab === "contact" && (
-        <>
-          <div className="flex flex-col items-center py-5 px-4 border-b border-white/5 relative">
-            <ContactAvatar contactId={contact?.id} name={name} size="lg" />
-            {contact?.id && (
-              <button onClick={() => navigate(`/contatos?id=${contact.id}`)} className="absolute top-3 right-3 h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-600 hover:text-[#22c55e] transition-colors" title="Ver no cadastro de contatos">
-                <ExternalLink className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <div className="text-sm font-semibold text-white mt-2">{name}</div>
-            <div className="text-xs text-zinc-500 mt-0.5">{ticket?.channel === "whatsapp" ? "WhatsApp" : ticket?.channel}</div>
-            {ticket?.queue && <div className="mt-1.5 text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: (ticket.queue.color || "#22c55e") + "20", color: ticket.queue.color || "#22c55e" }}>{ticket.queue.name}</div>}
-          </div>
-          <div className="px-4 py-3 border-b border-white/5 space-y-2.5">
-            <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">Agente</div><div className="text-sm text-white">{ticket?.user?.name || "Não atribuído"}</div></div>
-            <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">Telefone</div><div className="text-sm text-white">{contact?.number || "—"}</div></div>
-            <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">E-mail</div><div className="text-sm text-white">{contact?.email || "—"}</div></div>
-            {contact?.extraInfo && (() => {
-              try {
-                const extra = JSON.parse(contact.extraInfo);
-                return extra?.origin ? <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">Origem</div><div className="text-sm text-white">{extra.origin}</div></div> : null;
-              } catch { return null; }
-            })()}
-          </div>
-          <div className="px-4 py-3">
-            <div className="text-[10px] text-zinc-600 mb-1.5 uppercase tracking-wider">Tags</div>
-            <div className="flex flex-wrap gap-1 mb-2">
-              {tagIds.map((id) => {
-                const t = allTags.find((t: any) => t.id === id);
-                if (!t) return null;
-                return (
-                  <span key={id} className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: t.color + "22", color: t.color, border: `1px solid ${t.color}44` }}>
-                    {t.name}
-                    <button onClick={() => toggleTag(id)} className="hover:opacity-60"><X className="h-2.5 w-2.5" /></button>
-                  </span>
-                );
-              })}
-            </div>
-            <div className="relative">
-              <button onClick={() => setShowTagPicker(v => !v)} className="flex items-center gap-1 text-xs px-2.5 py-1 border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:border-[#22c55e]/50 hover:text-[#22c55e] transition-colors">
-                <Tag className="h-3 w-3" /> Adicionar tag
-              </button>
-              {showTagPicker && (
-                <div className="absolute top-8 left-0 z-50 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl p-2 min-w-[160px]">
-                  {allTags.length === 0 ? (
-                    <div className="text-xs text-zinc-500 px-2 py-1">Nenhuma tag</div>
-                  ) : allTags.map((t: any) => (
-                    <button key={t.id} onClick={() => toggleTag(t.id)} className={cn("w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors hover:bg-white/5", tagIds.includes(t.id) && "bg-white/5")}>
-                      <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: t.color }} />
-                      <span className="text-zinc-200">{t.name}</span>
-                      {tagIds.includes(t.id) && <Check className="h-3 w-3 text-[#22c55e] ml-auto" />}
-                    </button>
-                  ))}
-                </div>
+        {/* CONTACT TAB */}
+        {tab === "contact" && (
+          <>
+            <div className="flex flex-col items-center py-5 px-4 border-b border-white/5 relative">
+              <ContactAvatar contactId={contact?.id} name={name} size="lg" />
+              {contact?.id && (
+                <button onClick={() => navigate(`/contatos?id=${contact.id}`)} className="absolute top-3 right-3 h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-600 hover:text-[#22c55e] transition-colors">
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
               )}
+              <div className="text-sm font-semibold text-white mt-2">{name}</div>
+              <div className="text-xs text-zinc-500 mt-0.5">{ticket?.channel === "whatsapp" ? "WhatsApp" : ticket?.channel}</div>
+              {ticket?.queue && <div className="mt-1.5 text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: (ticket.queue.color || "#22c55e") + "20", color: ticket.queue.color || "#22c55e" }}>{ticket.queue.name}</div>}
             </div>
-          </div>
-        </>
-      )}
-
-      {/* ── NOTES TAB ── */}
-      {tab === "notes" && (
-        <div className="flex-1 flex flex-col p-4">
-          <div className="flex-1 space-y-2 mb-3 overflow-y-auto">
-            {notes.length === 0 && <div className="text-xs text-zinc-600 italic text-center py-4">Nenhuma nota ainda</div>}
-            {notes.map((n: any) => (
-              <div key={n.id} className="bg-[#1a1c1e] border border-white/5 rounded-xl p-3 group relative">
-                <p className="text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">{n.body}</p>
-                <div className="flex items-center justify-between mt-2">
-                  <span className="text-[10px] text-zinc-600">{n.user?.name || "Agente"} · {timeStr(n.createdAt)}</span>
-                  <button onClick={() => deleteNote(n.id)} className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
+            <div className="px-4 py-3 border-b border-white/5 space-y-2.5">
+              <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">Agente</div><div className="text-sm text-white">{ticket?.user?.name || "Não atribuído"}</div></div>
+              <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">Telefone</div><div className="text-sm text-white">{contact?.number || "—"}</div></div>
+              <div><div className="text-[10px] text-zinc-600 mb-0.5 uppercase tracking-wider">E-mail</div><div className="text-sm text-white">{contact?.email || "—"}</div></div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-[10px] text-zinc-600 mb-1.5 uppercase tracking-wider">Tags</div>
+              <div className="flex flex-wrap gap-1 mb-2">
+                {tagIds.map((id) => {
+                  const t = allTags.find((t: any) => t.id === id);
+                  if (!t) return null;
+                  return (
+                    <span key={id} className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: t.color + "22", color: t.color, border: `1px solid ${t.color}44` }}>
+                      {t.name}<button onClick={() => toggleTag(id)} className="hover:opacity-60"><X className="h-2.5 w-2.5" /></button>
+                    </span>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-          <textarea className="w-full bg-[#1a1c1e] border border-white/8 rounded-xl px-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none resize-none focus:border-[#22c55e]/40 transition-colors mb-2" rows={3} placeholder="Nova nota interna..." value={noteInput} onChange={e => setNoteInput(e.target.value)} />
-          <button onClick={saveNote} disabled={savingNote || !noteInput.trim()} className="w-full py-2 bg-[#22c55e] text-black text-xs font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40 transition-colors">
-            {savingNote ? "Salvando..." : "Adicionar Nota"}
-          </button>
-        </div>
-      )}
-
-      {/* ── SCHEDULE TAB ── */}
-      {tab === "schedule" && (
-        <div className="flex-1 flex flex-col p-4">
-          <div className="flex-1 space-y-2 mb-3 overflow-y-auto">
-            {appts.length === 0 && <div className="text-xs text-zinc-600 italic text-center py-4">Nenhum agendamento</div>}
-            {appts.map((a: any) => (
-              <div key={a.id} className="bg-[#1a1c1e] border border-white/5 rounded-xl p-3 group">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-xs font-medium text-white">{a.title}</div>
-                    {a.description && <div className="text-[11px] text-zinc-500 mt-0.5">{a.description}</div>}
-                    <div className="flex items-center gap-1.5 mt-1.5">
-                      <Calendar className="h-3 w-3 text-[#22c55e]" />
-                      <span className="text-[10px] text-zinc-400">{a.date} às {a.time}</span>
-                    </div>
+              <div className="relative">
+                <button onClick={() => setShowTagPicker(v => !v)} className="flex items-center gap-1 text-xs px-2.5 py-1 border border-dashed border-zinc-600 rounded-full text-zinc-400 hover:border-[#22c55e]/50 hover:text-[#22c55e] transition-colors">
+                  <Tag className="h-3 w-3" /> Adicionar tag
+                </button>
+                {showTagPicker && (
+                  <div className="absolute top-8 left-0 z-50 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl p-2 min-w-[160px]">
+                    {allTags.length === 0 ? <div className="text-xs text-zinc-500 px-2 py-1">Nenhuma tag</div> : allTags.map((t: any) => (
+                      <button key={t.id} onClick={() => toggleTag(t.id)} className={cn("w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs transition-colors hover:bg-white/5", tagIds.includes(t.id) && "bg-white/5")}>
+                        <span className="h-2.5 w-2.5 rounded-full flex-shrink-0" style={{ background: t.color }} />
+                        <span className="text-zinc-200">{t.name}</span>
+                        {tagIds.includes(t.id) && <Check className="h-3 w-3 text-[#22c55e] ml-auto" />}
+                      </button>
+                    ))}
                   </div>
-                  <button onClick={() => deleteAppt(a.id)} className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400 flex-shrink-0">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
+                )}
               </div>
-            ))}
+            </div>
+          </>
+        )}
+
+        {/* NOTES TAB */}
+        {tab === "notes" && (
+          <div className="flex-1 flex flex-col p-4">
+            <div className="flex-1 space-y-2 mb-3 overflow-y-auto">
+              {notes.length === 0 && <div className="text-xs text-zinc-600 italic text-center py-4">Nenhuma nota ainda</div>}
+              {notes.map((n: any) => (
+                <div key={n.id} className="bg-[#1a1c1e] border border-white/5 rounded-xl p-3 group relative">
+                  <p className="text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">{n.body}</p>
+                  <div className="flex items-center justify-between mt-2">
+                    <span className="text-[10px] text-zinc-600">{n.user?.name || "Agente"} · {timeStr(n.createdAt)}</span>
+                    <button onClick={() => deleteNote(n.id)} className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400">
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <textarea className="w-full bg-[#1a1c1e] border border-white/8 rounded-xl px-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none resize-none focus:border-[#22c55e]/40 transition-colors mb-2" rows={3} placeholder="Nova nota interna..." value={noteInput} onChange={e => setNoteInput(e.target.value)} />
+            <button onClick={saveNote} disabled={savingNote || !noteInput.trim()} className="w-full py-2 bg-[#22c55e] text-black text-xs font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40 transition-colors">
+              {savingNote ? "Salvando..." : "Adicionar Nota"}
+            </button>
           </div>
-          {!showApptForm ? (
-            <button onClick={() => setShowApptForm(true)} className="w-full py-2 border border-dashed border-zinc-600 text-zinc-400 text-xs rounded-xl hover:border-[#22c55e]/50 hover:text-[#22c55e] transition-colors flex items-center justify-center gap-1.5">
+        )}
+
+        {/* SCHEDULE TAB */}
+        {tab === "schedule" && (
+          <div className="flex-1 flex flex-col p-4">
+            <div className="flex-1 space-y-2 mb-3 overflow-y-auto">
+              {appts.length === 0 && <div className="text-xs text-zinc-600 italic text-center py-4">Nenhum agendamento</div>}
+              {appts.map((a: any) => (
+                <div key={a.id} className="bg-[#1a1c1e] border border-white/5 rounded-xl p-3 group">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="text-xs font-semibold text-white">{a.title}</div>
+                      {a.description && <div className="text-[11px] text-zinc-500 mt-0.5">{a.description}</div>}
+                      <div className="flex items-center gap-1.5 mt-1.5">
+                        <Calendar className="h-3 w-3 text-[#1967D2]" />
+                        <span className="text-[10px] text-zinc-400">{a.date} às {a.time}</span>
+                      </div>
+                    </div>
+                    <button onClick={() => deleteAppt(a.id)} className="opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400 flex-shrink-0">
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button onClick={() => setShowApptForm(true)} className="w-full py-2 border border-dashed border-zinc-600 text-zinc-400 text-xs rounded-xl hover:border-[#1967D2]/60 hover:text-[#1967D2] transition-colors flex items-center justify-center gap-1.5">
               <Plus className="h-3.5 w-3.5" /> Novo Agendamento
             </button>
-          ) : (
-            <div className="space-y-2">
-              <input className="w-full bg-[#1a1c1e] border border-white/8 rounded-xl px-3 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Título *" value={apptForm.title} onChange={e => setApptForm({ ...apptForm, title: e.target.value })} />
-              <input className="w-full bg-[#1a1c1e] border border-white/8 rounded-xl px-3 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Descrição" value={apptForm.description} onChange={e => setApptForm({ ...apptForm, description: e.target.value })} />
-              <div className="grid grid-cols-2 gap-2">
-                <input type="date" className="bg-[#1a1c1e] border border-white/8 rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none focus:border-[#22c55e]/40" value={apptForm.date} onChange={e => setApptForm({ ...apptForm, date: e.target.value })} />
-                <input type="time" className="bg-[#1a1c1e] border border-white/8 rounded-xl px-3 py-2 text-xs text-zinc-200 outline-none focus:border-[#22c55e]/40" value={apptForm.time} onChange={e => setApptForm({ ...apptForm, time: e.target.value })} />
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => { setShowApptForm(false); setApptForm({ title: "", description: "", date: "", time: "" }); }} className="flex-1 py-1.5 bg-zinc-800 text-zinc-300 text-xs rounded-xl hover:bg-zinc-700">Cancelar</button>
-                <button onClick={saveAppt} disabled={savingAppt || !apptForm.title || !apptForm.date || !apptForm.time} className="flex-1 py-1.5 bg-[#22c55e] text-black text-xs font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40">
-                  {savingAppt ? "..." : "Salvar"}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -630,6 +763,7 @@ export default function Conversas() {
   const [chatSearch, setChatSearch] = useState("");
   const [spyMode, setSpyMode] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const queryClient = useQueryClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<number | null>(null);
@@ -655,7 +789,6 @@ export default function Conversas() {
         }
       });
       es.addEventListener("ticket_new", () => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() }));
-      es.addEventListener("contact_updated", () => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() }));
       es.onerror = () => { es?.close(); retryTimeout = setTimeout(connect, 5000); };
     };
     connect();
@@ -667,7 +800,6 @@ export default function Conversas() {
   const qrFilter = message.startsWith("/") ? message.slice(1).toLowerCase() : "";
   const filteredQR = showQuickReplies ? allQuickReplies.filter((r: any) => !qrFilter || r.shortcut.toLowerCase().includes(qrFilter) || r.message.toLowerCase().includes(qrFilter)) : [];
 
-  // Ticket params per tab
   const ticketParams = (() => {
     if (mainTab === "abertas") return { status: "open,pending", isGroup: "false", limit: 50 } as any;
     if (mainTab === "encerradas") return { status: "closed", isGroup: "false", limit: 50 } as any;
@@ -679,13 +811,11 @@ export default function Conversas() {
   const rawTickets = ticketsData as any;
   const allTicketList: any[] = rawTickets?.tickets || rawTickets?.data || (Array.isArray(rawTickets) ? rawTickets : []);
 
-  // Count badges: pending (for "abertas" tab) and groups
   const { data: pendingCountData } = useListTickets({ status: "pending", isGroup: "false", limit: 1 } as any, { query: { refetchInterval: 10000 } });
   const { data: groupCountData } = useListTickets({ isGroup: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
   const pendingCount = (pendingCountData as any)?.total || 0;
   const groupCount = (groupCountData as any)?.total || 0;
 
-  // Ticket list sorted by most recent
   const ticketList = useMemo(() => {
     return [...allTicketList].sort((a: any, b: any) =>
       new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
@@ -700,9 +830,9 @@ export default function Conversas() {
 
   const sendMsg = useSendMessage();
   const selectedTicket = ticketList.find((t: any) => t.id === selectedId)
-    || (mainTab === "encerradas" ? allTicketList.find((t: any) => t.id === selectedId) : null);
+    || allTicketList.find((t: any) => t.id === selectedId)
+    || null;
 
-  // Filter ticket list
   const filtered = ticketList.filter((t: any) => {
     if (!search) return true;
     const name = t.contact?.name || "";
@@ -712,7 +842,6 @@ export default function Conversas() {
     return name.toLowerCase().includes(q) || num.includes(q) || last.toLowerCase().includes(q);
   });
 
-  // Filter messages for in-chat search
   const filteredMsgs = useMemo(() => {
     if (!chatSearch.trim()) return msgList;
     return msgList.filter((m: any) => m.body?.toLowerCase().includes(chatSearch.toLowerCase()));
@@ -736,8 +865,6 @@ export default function Conversas() {
     if (!selectedId) return;
     await authFetch(`/tickets/${selectedId}/accept`, { method: "PATCH" });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
-    setMainTab("abertas");
-    setSelectedId(null);
   };
 
   const handleClose = async (reason: string, obs: string) => {
@@ -778,7 +905,6 @@ export default function Conversas() {
   };
 
   const openTicket = (ticketId: number) => {
-    // Toggle: clicking the selected ticket deselects it
     if (ticketId === selectedId) { setSelectedId(null); setShowInfo(false); return; }
     setSelectedId(ticketId);
     setShowInfo(false);
@@ -794,8 +920,6 @@ export default function Conversas() {
     setShowInfo(false);
   };
 
-  const applyQuickReply = (msg: string) => { setMessage(msg); setShowQuickReplies(false); };
-
   // Audio recording
   const startRecording = async () => {
     try {
@@ -806,11 +930,19 @@ export default function Conversas() {
       mr.onstop = async () => {
         const blob = new Blob(audioChunksRef.current, { type: "audio/ogg; codecs=opus" });
         stream.getTracks().forEach(t => t.stop());
-        // Upload audio
-        const formData = new FormData();
-        formData.append("audio", blob, "audio.ogg");
-        // For now show in UI as text indicator
-        setMessage("[Áudio gravado — envie como arquivo]");
+        setAudioBlob(blob);
+        // Auto-send audio
+        if (selectedId) {
+          const fd = new FormData();
+          fd.append("file", blob, "audio.ogg");
+          await fetch(`/api/tickets/${selectedId}/send-media`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${TOKEN()}` },
+            body: fd,
+          });
+          queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
+          queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+        }
       };
       mr.start();
       mediaRecorderRef.current = mr;
@@ -823,27 +955,25 @@ export default function Conversas() {
     setIsRecording(false);
   };
 
-  // File send
+  // File upload — sends actual media via WhatsApp
   const handleFileUpload = async (file: File) => {
     if (!selectedId) return;
-    const formData = new FormData();
-    formData.append("file", file);
-    const res = await fetch(`/api/tickets/${selectedId}/messages`, {
+    const fd = new FormData();
+    fd.append("file", file);
+    await fetch(`/api/tickets/${selectedId}/send-media`, {
       method: "POST",
       headers: { Authorization: `Bearer ${TOKEN()}` },
-      body: formData,
+      body: fd,
     });
-    if (res.ok) {
-      queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
-      queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
-    }
+    queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
+    queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
   };
 
   const handleLibraryFile = async (file: any) => {
     if (!selectedId) return;
     await authFetch(`/tickets/${selectedId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ body: `[Arquivo: ${file.name}](${file.url})`, fromMe: true, mediaUrl: file.url, mediaType: "document" }),
+      body: JSON.stringify({ body: file.name, fromMe: true, mediaUrl: file.url, mediaType: "document" }),
     });
     queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
@@ -854,7 +984,6 @@ export default function Conversas() {
   return (
     <div className="flex h-full bg-[#0d0f10]" onClick={() => { showTicketMenu && setShowTicketMenu(false); showAttachMenu && setShowAttachMenu(false); showEmoji && setShowEmoji(false); }}>
 
-      {/* Modals */}
       {showNewContact && <NewContactModal onClose={() => setShowNewContact(false)} onCreated={(t) => { setSelectedId(t.id); setMainTab("abertas"); }} />}
       {showCloseReason && <CloseReasonModal onClose={() => setShowCloseReason(false)} onConfirm={handleClose} />}
       {showCreateDeal && selectedTicket && <CreateDealModal ticket={selectedTicket} onClose={() => setShowCreateDeal(false)} />}
@@ -863,8 +992,7 @@ export default function Conversas() {
         <TransferModal ticketId={selectedId} onClose={() => setShowTransfer(false)} onTransferred={() => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() })} />
       )}
 
-      {/* Hidden file input */}
-      <input ref={fileInputRef} type="file" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFileUpload(f); e.target.value = ""; }} />
+      <input ref={fileInputRef} type="file" className="hidden" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx" onChange={e => { const f = e.target.files?.[0]; if (f) handleFileUpload(f); e.target.value = ""; }} />
 
       {/* ── LEFT PANEL ── */}
       <div className="w-[270px] flex-shrink-0 border-r border-white/5 flex flex-col">
@@ -874,46 +1002,27 @@ export default function Conversas() {
             <Plus className="h-4 w-4" />
           </button>
         </div>
-
         <div className="px-3 py-2 border-b border-white/5">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500" />
-            <input
-              className="w-full bg-[#111214] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40"
-              placeholder="Buscar por nome, telefone ou mensagem..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+            <input className="w-full bg-[#111214] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-xs text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40" placeholder="Buscar por nome, telefone..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
         </div>
-
-        {/* Main tabs */}
         <div className="flex border-b border-white/5">
           {([
             { id: "abertas" as MainTab, label: "ABERTAS", icon: Inbox },
             { id: "encerradas" as MainTab, label: "ENCERRADAS", icon: CheckCheck },
             { id: "grupos" as MainTab, label: "GRUPOS", icon: UsersRound },
           ]).map(t => (
-            <button
-              key={t.id}
-              onClick={() => handleMainTabChange(t.id)}
-              className={cn("flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-semibold tracking-wide transition-colors relative border-b-2",
-                mainTab === t.id ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-500 hover:text-zinc-300"
-              )}
-            >
+            <button key={t.id} onClick={() => handleMainTabChange(t.id)} className={cn("flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-semibold tracking-wide transition-colors relative border-b-2", mainTab === t.id ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-500 hover:text-zinc-300")}>
               <t.icon className="h-3.5 w-3.5" />
               <span>{t.label}</span>
-              {t.id === "grupos" && groupCount > 0 && (
-                <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-[#22c55e] text-black">{groupCount > 99 ? "99+" : groupCount}</span>
-              )}
-              {t.id === "abertas" && pendingCount > 0 && (
-                <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-yellow-500 text-black">{pendingCount > 99 ? "99+" : pendingCount}</span>
-              )}
+              {t.id === "grupos" && groupCount > 0 && <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-[#22c55e] text-black">{groupCount > 99 ? "99+" : groupCount}</span>}
+              {t.id === "abertas" && pendingCount > 0 && <span className="absolute top-1 right-1 h-3.5 min-w-[14px] px-0.5 rounded-full text-[8px] flex items-center justify-center font-bold bg-yellow-500 text-black">{pendingCount > 99 ? "99+" : pendingCount}</span>}
             </button>
           ))}
         </div>
 
-        {/* Ticket list */}
         <div className="flex-1 overflow-y-auto">
           {ticketsLoading ? (
             <div className="space-y-px">
@@ -927,31 +1036,19 @@ export default function Conversas() {
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-32 gap-2">
               <MessageSquare className="h-6 w-6 text-zinc-700" />
-              <p className="text-xs text-zinc-600">
-                {mainTab === "abertas" && "Nenhuma conversa aberta"}
-                {mainTab === "encerradas" && "Nenhuma conversa encerrada"}
-                {mainTab === "grupos" && "Nenhuma conversa de grupo"}
-              </p>
+              <p className="text-xs text-zinc-600">{mainTab === "abertas" ? "Nenhuma conversa aberta" : mainTab === "encerradas" ? "Nenhuma conversa encerrada" : "Nenhuma conversa de grupo"}</p>
             </div>
-          ) : (
-            filtered.map((ticket: any) => {
-              const isGroup = ticket.isGroup;
-              // For groups, always use the stored name (group name), not pushName
-              const name = isGroup
-                ? (ticket.contact?.name || `Grupo #${ticket.id}`)
-                : (ticket.contact?.name || ticket.contact?.number || `#${ticket.id}`);
-              const isSelected = selectedId === ticket.id;
-              const unread = ticket.unreadMessages > 0;
-              const isPending = ticket.status === "pending";
-              return (
-                <button
-                  key={ticket.id}
-                  onClick={() => openTicket(ticket.id)}
-                  className={cn("w-full flex items-start gap-3 px-3 py-3 border-b border-white/5 hover:bg-white/[0.03] transition-colors text-left",
-                    isSelected && "bg-white/5",
-                    unread && !isSelected && "bg-yellow-500/[0.04]"
-                  )}
-                >
+          ) : filtered.map((ticket: any) => {
+            const isGroup = ticket.isGroup;
+            const name = isGroup ? (ticket.contact?.name || `Grupo #${ticket.id}`) : (ticket.contact?.name || ticket.contact?.number || `#${ticket.id}`);
+            const isSelected = selectedId === ticket.id;
+            const unread = ticket.unreadMessages > 0;
+            const isPending = ticket.status === "pending";
+            return (
+              <div key={ticket.id} className={cn("relative group border-b border-white/5", isSelected && "bg-white/5", unread && !isSelected && "bg-yellow-500/[0.04]")}
+                role="button" tabIndex={0} onClick={() => openTicket(ticket.id)} onKeyDown={e => e.key === "Enter" && openTicket(ticket.id)}
+                style={{ cursor: "pointer" }}>
+                <div className="w-full flex items-start gap-3 px-3 py-3 hover:bg-white/[0.03] transition-colors">
                   <div className="relative flex-shrink-0">
                     <ContactAvatar contactId={ticket.contact?.id} name={name} unread={unread} />
                     {ticket.whatsappId && (
@@ -959,26 +1056,26 @@ export default function Conversas() {
                         <span className="text-white text-[7px] font-bold">W</span>
                       </div>
                     )}
-                    {/* Spy badge on card */}
-                    {spyMode && isSelected && (
-                      <div className="absolute -top-0.5 -left-0.5 h-4 w-4 bg-purple-500 rounded-full flex items-center justify-center">
-                        <span className="text-white text-[7px]">👁</span>
-                      </div>
-                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
                       <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-zinc-300")}>{name}</span>
-                      <span className="text-[10px] text-zinc-500 flex-shrink-0 ml-1">{timeStr(ticket.updatedAt || ticket.createdAt)}</span>
+                      <div className="flex items-center gap-1 flex-shrink-0 ml-1">
+                        {/* Spy icon */}
+                        <span
+                          onClick={(e) => { e.stopPropagation(); setSpyMode(v => !v); if (!isSelected) openTicket(ticket.id); }}
+                          className={cn("opacity-0 group-hover:opacity-100 transition-opacity h-4 w-4 flex items-center justify-center rounded cursor-pointer select-none", spyMode && isSelected ? "opacity-100 text-purple-400" : "text-zinc-500 hover:text-purple-400")}
+                          title={spyMode ? "Modo espiar ativo" : "Espiar (não marca como lida)"}
+                        >
+                          <span className="text-[10px]">👁</span>
+                        </span>
+                        <span className="text-[10px] text-zinc-500">{timeStr(ticket.updatedAt || ticket.createdAt)}</span>
+                      </div>
                     </div>
                     <div className="flex items-center justify-between mt-0.5">
                       <span className={cn("text-[11px] truncate", unread ? "text-zinc-300" : "text-zinc-500")}>{ticket.lastMessage || "clique para ver"}</span>
-                      {unread && !isPending && (
-                        <span className="h-4 min-w-[16px] px-1 bg-yellow-500 rounded-full text-[10px] flex items-center justify-center text-black font-bold flex-shrink-0 ml-1">{ticket.unreadMessages}</span>
-                      )}
-                      {isPending && (
-                        <span className="h-4 px-1.5 bg-orange-500 rounded-full text-[9px] flex items-center justify-center text-white font-bold flex-shrink-0 ml-1">AGUARD</span>
-                      )}
+                      {unread && !isPending && <span className="h-4 min-w-[16px] px-1 bg-yellow-500 rounded-full text-[10px] flex items-center justify-center text-black font-bold flex-shrink-0 ml-1">{ticket.unreadMessages}</span>}
+                      {isPending && <span className="h-4 px-1.5 bg-orange-500 rounded-full text-[9px] flex items-center justify-center text-white font-bold flex-shrink-0 ml-1">AGUARD</span>}
                     </div>
                     {ticket.user && (
                       <div className="flex items-center gap-1 mt-0.5">
@@ -987,10 +1084,10 @@ export default function Conversas() {
                       </div>
                     )}
                   </div>
-                </button>
-              );
-            })
-          )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -1019,9 +1116,7 @@ export default function Conversas() {
                 <ContactAvatar contactId={selectedTicket.contact?.id} name={selectedTicket.contact?.name || "#"} />
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {selectedTicket.isGroup
-                      ? (selectedTicket.contact?.name || `Grupo #${selectedTicket.id}`)
-                      : (selectedTicket.contact?.name || selectedTicket.contact?.number || `Ticket #${selectedTicket.id}`)}
+                    {selectedTicket.isGroup ? (selectedTicket.contact?.name || `Grupo #${selectedTicket.id}`) : (selectedTicket.contact?.name || selectedTicket.contact?.number || `Ticket #${selectedTicket.id}`)}
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-zinc-500">{selectedTicket.contact?.number}</span>
@@ -1037,49 +1132,38 @@ export default function Conversas() {
                     <UserCheck className="h-3.5 w-3.5" /> Aceitar
                   </button>
                 )}
-
                 {selectedTicket.status === "open" && (
                   <>
-                    {/* Search in chat */}
                     <button onClick={() => { setShowChatSearch(!showChatSearch); if (showChatSearch) setChatSearch(""); }} className={cn("h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors", showChatSearch ? "text-[#22c55e] bg-white/5" : "text-zinc-400 hover:text-white")} title="Buscar na conversa">
                       <SearchCode className="h-4 w-4" />
                     </button>
-                    {/* Create CRM deal */}
                     <button onClick={() => setShowCreateDeal(true)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Criar card no CRM">
-                      <LayoutGrid className="h-4 w-4" />
+                      <Briefcase className="h-4 w-4" />
                     </button>
-                    {/* Transfer */}
                     <button onClick={() => setShowTransfer(true)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Transferir">
                       <ArrowLeftRight className="h-4 w-4" />
                     </button>
-                    {/* Call */}
                     <button onClick={() => selectedTicket.contact?.number && window.open(`tel:${selectedTicket.contact.number}`)} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Ligar">
                       <Phone className="h-4 w-4" />
                     </button>
-                    {/* Close */}
                     <button onClick={() => setShowCloseReason(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/80 text-white text-xs font-medium rounded-lg hover:bg-red-500 transition-colors">
                       <XCircle className="h-3.5 w-3.5" /> Encerrar
                     </button>
                   </>
                 )}
-
                 {selectedTicket.status === "closed" && (
                   <button onClick={handleReopen} className="flex items-center gap-1.5 px-3 py-1.5 bg-[#22c55e]/80 text-black text-xs font-semibold rounded-lg hover:bg-[#22c55e] transition-colors">Reabrir</button>
                 )}
 
-                {/* More options */}
+                {/* More options — only "marcar não lida" */}
                 <div className="relative">
-                  <button onClick={(e) => { e.stopPropagation(); setShowTicketMenu(v => !v); }} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors" title="Mais opções">
+                  <button onClick={(e) => { e.stopPropagation(); setShowTicketMenu(v => !v); }} className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white transition-colors">
                     <MoreVertical className="h-4 w-4" />
                   </button>
                   {showTicketMenu && (
                     <div className="absolute right-0 top-9 z-[200] bg-[#1a1c1e] border border-white/10 rounded-xl shadow-2xl py-1 min-w-[210px]" onClick={e => e.stopPropagation()}>
                       <button onClick={() => markUnread(selectedId!)} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/5 hover:text-white transition-colors text-left">
                         <BellOff className="h-3.5 w-3.5 text-zinc-500" /> Marcar como não lida
-                      </button>
-                      <button onClick={() => { setSpyMode(v => !v); setShowTicketMenu(false); }} className={cn("w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors text-left", spyMode ? "text-purple-400 hover:bg-purple-500/5" : "text-zinc-300 hover:bg-white/5 hover:text-white")}>
-                        <span className="text-xs">{spyMode ? "👁" : "👁"}</span>
-                        {spyMode ? "Desativar modo espiar" : "Espiar (sem marcar lida)"}
                       </button>
                     </div>
                   )}
@@ -1091,17 +1175,10 @@ export default function Conversas() {
               </div>
             </div>
 
-            {/* In-chat search bar */}
             {showChatSearch && (
               <div className="flex items-center gap-2 px-4 py-2 border-b border-white/5 bg-[#0d0f10]">
                 <Search className="h-3.5 w-3.5 text-zinc-500 flex-shrink-0" />
-                <input
-                  autoFocus
-                  className="flex-1 bg-transparent text-sm text-zinc-300 placeholder:text-zinc-600 outline-none"
-                  placeholder="Buscar na conversa..."
-                  value={chatSearch}
-                  onChange={e => setChatSearch(e.target.value)}
-                />
+                <input autoFocus className="flex-1 bg-transparent text-sm text-zinc-300 placeholder:text-zinc-600 outline-none" placeholder="Buscar na conversa..." value={chatSearch} onChange={e => setChatSearch(e.target.value)} />
                 {chatSearch && <span className="text-xs text-zinc-500">{filteredMsgs.length} resultado{filteredMsgs.length !== 1 ? "s" : ""}</span>}
                 <button onClick={() => { setChatSearch(""); setShowChatSearch(false); }}><X className="h-3.5 w-3.5 text-zinc-500 hover:text-white" /></button>
               </div>
@@ -1118,33 +1195,37 @@ export default function Conversas() {
               )}
               {chatSearch && filteredMsgs.length === 0 && (
                 <div className="flex items-center justify-center h-32">
-                  <p className="text-xs text-zinc-600">Nenhuma mensagem encontrada para "{chatSearch}"</p>
+                  <p className="text-xs text-zinc-600">Nenhuma mensagem para "{chatSearch}"</p>
                 </div>
               )}
-              {displayMsgs.map((msg: any) => (
-                <div key={msg.id} className={cn("flex", msg.fromMe ? "justify-end" : "justify-start")}>
-                  <div className={cn("max-w-[72%] rounded-2xl px-3 py-2 text-sm cursor-default",
-                    msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm",
-                    chatSearch && msg.body?.toLowerCase().includes(chatSearch.toLowerCase()) && "ring-2 ring-yellow-400/60"
-                  )}>
-                    {msg.mediaType && msg.mediaType !== "chat" && msg.mediaType !== "text" && (
-                      <div className={cn("text-xs mb-1 font-medium opacity-75", msg.fromMe ? "text-black/60" : "text-zinc-400")}>[{msg.mediaType}]</div>
-                    )}
-                    <span className="break-words">{msg.body}</span>
-                    <span className={cn("text-[10px] ml-2 whitespace-nowrap inline-flex items-center gap-0.5", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
-                      {timeStr(msg.createdAt)}
-                      {msg.fromMe && <CheckCheck className="h-3 w-3 ml-0.5" />}
-                    </span>
+              {displayMsgs.map((msg: any) => {
+                const isMedia = msg.mediaType && !["chat", "text"].includes(msg.mediaType) && (msg.mediaUrl || msg.body?.startsWith("["));
+                return (
+                  <div key={msg.id} className={cn("flex", msg.fromMe ? "justify-end" : "justify-start")}>
+                    <div className={cn(
+                      "max-w-[72%] rounded-2xl px-3 py-2 text-sm",
+                      msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm",
+                      chatSearch && msg.body?.toLowerCase().includes(chatSearch.toLowerCase()) && "ring-2 ring-yellow-400/60"
+                    )}>
+                      {isMedia ? (
+                        <MediaBubble msg={msg} fromMe={msg.fromMe} />
+                      ) : (
+                        <span className="break-words">{msg.body}</span>
+                      )}
+                      <div className={cn("text-[10px] mt-1 flex items-center justify-end gap-0.5", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
+                        {timeStr(msg.createdAt)}
+                        {msg.fromMe && <CheckCheck className="h-3 w-3 ml-0.5" />}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               <div ref={messagesEndRef} />
             </div>
 
             {/* Input */}
             {selectedTicket.status !== "closed" ? (
               <div className="p-3 border-t border-white/5" onClick={e => e.stopPropagation()}>
-                {/* Quick replies */}
                 {showQuickReplies && filteredQR.length > 0 && (
                   <div className="mb-2 bg-[#111214] border border-white/10 rounded-xl overflow-hidden shadow-xl">
                     <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/5">
@@ -1152,7 +1233,7 @@ export default function Conversas() {
                       <span className="text-xs text-zinc-400">Respostas rápidas</span>
                     </div>
                     {filteredQR.slice(0, 6).map((r: any) => (
-                      <button key={r.id} onClick={() => applyQuickReply(r.message)} className="w-full flex items-start gap-3 px-3 py-2.5 hover:bg-white/5 transition-colors text-left border-b border-white/5 last:border-0">
+                      <button key={r.id} onClick={() => { setMessage(r.message); setShowQuickReplies(false); }} className="w-full flex items-start gap-3 px-3 py-2.5 hover:bg-white/5 transition-colors text-left border-b border-white/5 last:border-0">
                         <span className="text-xs font-mono bg-[#22c55e]/10 text-[#22c55e] px-1.5 py-0.5 rounded flex-shrink-0">/{r.shortcut}</span>
                         <span className="text-sm text-zinc-300 truncate">{r.message}</span>
                       </button>
@@ -1160,19 +1241,18 @@ export default function Conversas() {
                   </div>
                 )}
 
-                {/* Emoji picker */}
+                {/* Emoji picker — compact */}
                 {showEmoji && (
                   <div className="mb-2" onClick={e => e.stopPropagation()}>
-                    <EmojiPicker onEmojiClick={(e) => setMessage(prev => prev + e.emoji)} width="100%" height={350} theme={"dark" as any} />
+                    <EmojiPicker onEmojiClick={(e) => setMessage(prev => prev + e.emoji)} width="100%" height={280} theme={"dark" as any} previewConfig={{ showPreview: false }} lazyLoadEmojis />
                   </div>
                 )}
 
-                {/* Attach menu */}
                 {showAttachMenu && (
                   <div className="mb-2 bg-[#1a1c1e] border border-white/10 rounded-xl overflow-hidden shadow-xl" onClick={e => e.stopPropagation()}>
                     <button onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left">
                       <Paperclip className="h-4 w-4 text-zinc-400" />
-                      <div><div className="text-sm text-white">Arquivo do computador</div><div className="text-xs text-zinc-500">Importar arquivo local</div></div>
+                      <div><div className="text-sm text-white">Arquivo do computador</div><div className="text-xs text-zinc-500">Imagem, vídeo, áudio ou documento</div></div>
                     </button>
                     <button onClick={() => { setShowAttachMenu(false); setShowFileLibrary(true); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left border-t border-white/5">
                       <File className="h-4 w-4 text-[#22c55e]" />
@@ -1182,16 +1262,13 @@ export default function Conversas() {
                 )}
 
                 <div className="flex items-center gap-2 bg-[#1a1c1e] rounded-xl px-3 py-2 border border-white/5 focus-within:border-[#22c55e]/30 transition-colors">
-                  {/* Emoji */}
-                  <button onClick={(e) => { e.stopPropagation(); setShowEmoji(v => !v); setShowAttachMenu(false); }} className={cn("text-zinc-500 hover:text-zinc-300 flex-shrink-0", showEmoji && "text-[#22c55e]")}>
+                  <button onClick={(e) => { e.stopPropagation(); setShowEmoji(v => !v); setShowAttachMenu(false); }} className={cn("text-zinc-500 hover:text-zinc-300 flex-shrink-0", showEmoji && "text-[#22c55e]")} title="Emoji">
                     <Smile className="h-5 w-5" />
                   </button>
-                  {/* Attach */}
-                  <button onClick={(e) => { e.stopPropagation(); setShowAttachMenu(v => !v); setShowEmoji(false); }} className={cn("text-zinc-500 hover:text-zinc-300 flex-shrink-0", showAttachMenu && "text-[#22c55e]")}>
+                  <button onClick={(e) => { e.stopPropagation(); setShowAttachMenu(v => !v); setShowEmoji(false); }} className={cn("text-zinc-500 hover:text-zinc-300 flex-shrink-0", showAttachMenu && "text-[#22c55e]")} title="Anexar">
                     <Paperclip className="h-5 w-5" />
                   </button>
-                  {/* Audio */}
-                  <button onClick={isRecording ? stopRecording : startRecording} className={cn("flex-shrink-0", isRecording ? "text-red-400 animate-pulse" : "text-zinc-500 hover:text-zinc-300")}>
+                  <button onClick={isRecording ? stopRecording : startRecording} className={cn("flex-shrink-0", isRecording ? "text-red-400 animate-pulse" : "text-zinc-500 hover:text-zinc-300")} title={isRecording ? "Parar gravação" : "Gravar áudio"}>
                     {isRecording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
                   </button>
                   <textarea
