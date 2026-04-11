@@ -9,7 +9,7 @@ import {
   Smile, ChevronRight, Calendar, Zap, BellOff, MoreVertical,
   CheckCheck, Clock, Inbox, XCircle, UserCheck, Bot, UsersRound, Tag, Check,
   ExternalLink, Trash2, Mic, MicOff, SearchCode, Briefcase, AlertTriangle,
-  File, Image, Volume2, Video, Download, UserPlus, Users,
+  File, Image, Volume2, Video, Download, UserPlus, Users, Eye,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
@@ -70,6 +70,132 @@ function ImageLightbox({ src, onClose }: { src: string; onClose: () => void }) {
         <Download className="h-5 w-5" />
       </a>
       <img src={src} alt="imagem" className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl shadow-2xl" onClick={e => e.stopPropagation()} />
+    </div>
+  );
+}
+
+// ─── Spy Modal ────────────────────────────────────────────────────────────────
+function SpyModal({ ticket, onClose }: { ticket: any; onClose: () => void }) {
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const name = ticket.isGroup
+    ? (ticket.contact?.name || `Grupo #${ticket.id}`)
+    : (ticket.contact?.name || ticket.contact?.number || `#${ticket.id}`);
+
+  // Fetch all messages, polling every 5s — does NOT call mark-read
+  const { data: messagesData, isLoading } = useQuery({
+    queryKey: ["spy-messages", ticket.id],
+    queryFn: async () => {
+      const res = await authFetch(`/tickets/${ticket.id}/messages?limit=999`);
+      return res.json();
+    },
+    refetchInterval: 5000,
+    staleTime: 0,
+  });
+
+  const raw = messagesData as any;
+  const msgs: any[] = raw?.messages || raw?.data || (Array.isArray(raw) ? raw : []);
+
+  // Scroll to bottom whenever messages load/update
+  useEffect(() => {
+    if (msgs.length > 0) {
+      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
+    }
+  }, [msgs.length]);
+
+  // Close on Escape
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+      <div
+        className="relative bg-[#111318] rounded-2xl shadow-2xl flex flex-col w-full max-w-lg"
+        style={{ maxHeight: "80vh", minHeight: "400px" }}
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5 rounded-t-2xl bg-[#0d0f10]">
+          <div className="relative flex-shrink-0">
+            <ContactAvatar contactId={ticket.contact?.id} name={name} />
+            {ticket.whatsappId && (
+              <div className="absolute -bottom-0.5 -right-0.5 h-4 w-4 bg-[#25D366] rounded-full flex items-center justify-center">
+                <span className="text-white text-[7px] font-bold">W</span>
+              </div>
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-white truncate">{name}</div>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className="text-[10px] px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded-full flex items-center gap-1">
+                <Eye className="h-2.5 w-2.5" /> Modo Espiar — somente leitura
+              </span>
+              {ticket.queue && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ backgroundColor: (ticket.queue.color || "#22c55e") + "20", color: ticket.queue.color || "#22c55e" }}>
+                  {ticket.queue.name}
+                </span>
+              )}
+            </div>
+          </div>
+          <button onClick={onClose} className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-white/10 text-zinc-400 hover:text-white transition-colors flex-shrink-0">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-2" style={{ background: "linear-gradient(to bottom, #0b0d12, #0d0f14)" }}>
+          {isLoading && (
+            <div className="flex items-center justify-center h-20">
+              <div className="h-5 w-5 rounded-full border-2 border-purple-400/40 border-t-purple-400 animate-spin" />
+            </div>
+          )}
+          {!isLoading && msgs.length === 0 && (
+            <div className="flex flex-col items-center justify-center h-20 gap-2">
+              <MessageSquare className="h-6 w-6 text-zinc-700" />
+              <p className="text-xs text-zinc-600">Nenhuma mensagem</p>
+            </div>
+          )}
+          {msgs.map((msg: any) => {
+            const isMedia = msg.mediaType && !["chat", "text"].includes(msg.mediaType) && (msg.mediaUrl || msg.body?.startsWith("["));
+            return (
+              <div key={msg.id} className={cn("flex", msg.fromMe ? "justify-end" : "justify-start")}>
+                <div className={cn(
+                  "max-w-[78%] rounded-2xl px-3 py-2 text-sm",
+                  msg.fromMe ? "bg-[#22c55e] text-black rounded-br-sm" : "bg-[#1a1c1e] text-zinc-200 rounded-bl-sm"
+                )}>
+                  {isMedia ? (
+                    <MediaBubble msg={msg} fromMe={msg.fromMe} />
+                  ) : (
+                    <span className="break-words whitespace-pre-wrap">{msg.body}</span>
+                  )}
+                  <div className={cn("text-[10px] mt-1 flex items-center justify-end gap-0.5", msg.fromMe ? "text-black/60" : "text-zinc-500")}>
+                    {timeStr(msg.createdAt)}
+                    {msg.fromMe && <CheckCheck className="h-3 w-3 ml-0.5" />}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Footer */}
+        <div className="px-4 py-3 border-t border-white/5 rounded-b-2xl bg-[#0d0f10] flex items-center justify-between">
+          <p className="text-[11px] text-zinc-600 flex items-center gap-1.5">
+            <Eye className="h-3 w-3 text-purple-500" />
+            O cliente não sabe que você leu esta conversa
+          </p>
+          <button
+            onClick={onClose}
+            className="px-4 py-1.5 text-sm font-medium bg-[#1a1c1e] border border-white/10 hover:border-white/20 text-zinc-300 hover:text-white rounded-xl transition-colors"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -862,7 +988,7 @@ export default function Conversas() {
   const [showEmoji, setShowEmoji] = useState(false);
   const [showChatSearch, setShowChatSearch] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
-  const [spyMode, setSpyMode] = useState(false);
+  const [spyTicket, setSpyTicket] = useState<any>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const queryClient = useQueryClient();
@@ -997,8 +1123,7 @@ export default function Conversas() {
     setShowTicketMenu(false);
   };
 
-  const markRead = async (ticketId: number, isSpy = false) => {
-    // Always clear unread count in the local UI
+  const markRead = async (ticketId: number) => {
     queryClient.setQueriesData({ queryKey: getListTicketsQueryKey() }, (old: any) => {
       if (!old) return old;
       const patch = (list: any[]) => list.map((t: any) => t.id === ticketId ? { ...t, unreadMessages: 0 } : t);
@@ -1007,9 +1132,7 @@ export default function Conversas() {
       if (old?.data) return { ...old, data: patch(old.data) };
       return old;
     });
-    // Pass spy=true to suppress WhatsApp read receipt (tiques ficam cinzas)
-    const url = isSpy ? `/tickets/${ticketId}/mark-read?spy=true` : `/tickets/${ticketId}/mark-read`;
-    authFetch(url, { method: "PATCH" }).then(() => {
+    authFetch(`/tickets/${ticketId}/mark-read`, { method: "PATCH" }).then(() => {
       queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
     });
   };
@@ -1021,8 +1144,7 @@ export default function Conversas() {
     setShowTicketMenu(false);
     setChatSearch("");
     setShowChatSearch(false);
-    // spy=true → remove badge do CRM mas NÃO envia visto para o WhatsApp
-    markRead(ticketId, spyMode);
+    markRead(ticketId);
   };
 
   const handleMainTabChange = (t: MainTab) => {
@@ -1097,6 +1219,7 @@ export default function Conversas() {
 
       {showNewContact && <NewContactModal onClose={() => setShowNewContact(false)} onCreated={(t) => { setSelectedId(t.id); setMainTab("abertas"); }} />}
       {showCloseReason && <CloseReasonModal onClose={() => setShowCloseReason(false)} onConfirm={handleClose} />}
+      {spyTicket && <SpyModal ticket={spyTicket} onClose={() => setSpyTicket(null)} />}
       {showCreateDeal && selectedTicket && <CreateDealModal ticket={selectedTicket} onClose={() => setShowCreateDeal(false)} />}
       {showFileLibrary && <FileLibraryModal onSelect={handleLibraryFile} onClose={() => setShowFileLibrary(false)} />}
       {showTransfer && selectedId && (
@@ -1172,13 +1295,13 @@ export default function Conversas() {
                     <div className="flex items-center justify-between">
                       <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-zinc-300")}>{name}</span>
                       <div className="flex items-center gap-1 flex-shrink-0 ml-1">
-                        {/* Spy icon */}
+                        {/* Spy button */}
                         <span
-                          onClick={(e) => { e.stopPropagation(); setSpyMode(v => !v); if (!isSelected) openTicket(ticket.id); }}
-                          className={cn("opacity-0 group-hover:opacity-100 transition-opacity h-4 w-4 flex items-center justify-center rounded cursor-pointer select-none", spyMode && isSelected ? "opacity-100 text-purple-400" : "text-zinc-500 hover:text-purple-400")}
-                          title={spyMode ? "Modo espiar ativo" : "Espiar (não marca como lida)"}
+                          onClick={(e) => { e.stopPropagation(); setSpyTicket(ticket); }}
+                          className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer select-none text-zinc-500 hover:text-purple-400"
+                          title="Espiar — ver sem marcar como lida"
                         >
-                          <span className="text-[10px]">👁</span>
+                          <Eye className="h-3.5 w-3.5" />
                         </span>
                         <span className="text-[10px] text-zinc-500">{timeStr(ticket.updatedAt || ticket.createdAt)}</span>
                       </div>
@@ -1232,7 +1355,6 @@ export default function Conversas() {
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-zinc-500">{selectedTicket.contact?.number}</span>
                     {selectedTicket.queue && <span className="text-xs px-1.5 py-0.5 rounded" style={{ backgroundColor: (selectedTicket.queue.color || "#22c55e") + "20", color: selectedTicket.queue.color || "#22c55e" }}>{selectedTicket.queue.name}</span>}
-                    {spyMode && <span className="text-[10px] px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded-full">👁 Espiar</span>}
                   </div>
                 </div>
               </button>
