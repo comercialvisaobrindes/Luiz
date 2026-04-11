@@ -54,59 +54,160 @@ function ContactAvatar({ contactId, name, size = "md", unread = false }: { conta
   );
 }
 
+// ─── Image Lightbox ────────────────────────────────────────────────────────────
+function ImageLightbox({ src, onClose }: { src: string; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[999] bg-black/90 flex items-center justify-center" onClick={onClose}>
+      <button className="absolute top-4 right-4 h-10 w-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors" onClick={onClose}>
+        <X className="h-5 w-5" />
+      </button>
+      <a href={src} download className="absolute top-4 right-16 h-10 w-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors" onClick={e => e.stopPropagation()} title="Baixar">
+        <Download className="h-5 w-5" />
+      </a>
+      <img src={src} alt="imagem" className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl shadow-2xl" onClick={e => e.stopPropagation()} />
+    </div>
+  );
+}
+
 // ─── Media Bubble ─────────────────────────────────────────────────────────────
 function MediaBubble({ msg, fromMe }: { msg: any; fromMe: boolean }) {
+  const [lightbox, setLightbox] = useState(false);
   const textCls = fromMe ? "text-black/60" : "text-zinc-400";
   const mt = msg.mediaType;
 
-  if (mt === "image" && msg.mediaUrl) {
+  // Helper: download button
+  const DownloadBtn = ({ url, filename }: { url: string; filename?: string }) => (
+    <a
+      href={url}
+      download={filename || true}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn("flex items-center gap-1 text-[10px] font-medium mt-1 hover:underline", fromMe ? "text-black/60" : "text-zinc-400")}
+      onClick={e => e.stopPropagation()}
+    >
+      <Download className="h-3 w-3" /> Baixar
+    </a>
+  );
+
+  if (mt === "image") {
+    if (!msg.mediaUrl) {
+      return (
+        <div className="flex items-center gap-2">
+          <Image className={cn("h-4 w-4 flex-shrink-0", textCls)} />
+          <span className="text-sm text-zinc-400 italic">Imagem (não disponível)</span>
+        </div>
+      );
+    }
     return (
-      <div>
-        <img src={msg.mediaUrl} alt="imagem" className="rounded-xl max-w-full max-h-48 object-cover mb-1 cursor-pointer" onClick={() => window.open(msg.mediaUrl)} />
-        {msg.body && msg.body !== "[imagem]" && <p className="text-sm break-words">{msg.body}</p>}
-      </div>
+      <>
+        {lightbox && <ImageLightbox src={msg.mediaUrl} onClose={() => setLightbox(false)} />}
+        <div>
+          <div className="relative group/img inline-block">
+            <img
+              src={msg.mediaUrl}
+              alt="imagem"
+              className="rounded-xl max-w-[240px] max-h-52 object-cover cursor-zoom-in"
+              onClick={() => setLightbox(true)}
+            />
+            <div className="absolute inset-0 rounded-xl bg-black/0 group-hover/img:bg-black/20 transition-colors flex items-center justify-center">
+              <div className="opacity-0 group-hover/img:opacity-100 transition-opacity flex gap-2">
+                <button onClick={() => setLightbox(true)} className="h-8 w-8 bg-black/60 rounded-full flex items-center justify-center text-white" title="Ver imagem">
+                  <Image className="h-4 w-4" />
+                </button>
+                <a href={msg.mediaUrl} download className="h-8 w-8 bg-black/60 rounded-full flex items-center justify-center text-white" title="Baixar" onClick={e => e.stopPropagation()}>
+                  <Download className="h-4 w-4" />
+                </a>
+              </div>
+            </div>
+          </div>
+          {msg.body && !["[imagem]", "imagem"].includes(msg.body) && (
+            <p className="text-sm break-words mt-1">{msg.body}</p>
+          )}
+        </div>
+      </>
     );
   }
-  if (mt === "audio" && msg.mediaUrl) {
+
+  if (mt === "audio") {
+    if (!msg.mediaUrl) {
+      return (
+        <div className="flex items-center gap-2">
+          <Volume2 className={cn("h-4 w-4 flex-shrink-0", textCls)} />
+          <span className="text-sm text-zinc-400 italic">Áudio (não disponível)</span>
+        </div>
+      );
+    }
     return (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 min-w-[180px]">
         <div className="flex items-center gap-2">
           <Volume2 className={cn("h-4 w-4 flex-shrink-0", fromMe ? "text-black/70" : "text-[#22c55e]")} />
-          <audio controls className="max-w-[220px] h-8" style={{ filter: fromMe ? "invert(1) hue-rotate(180deg)" : undefined }}>
+          <audio controls className="flex-1 h-8 min-w-[160px]" style={{ filter: fromMe ? "invert(1) sepia(1) saturate(5) hue-rotate(120deg)" : undefined }}>
             <source src={msg.mediaUrl} />
+            Seu navegador não suporta áudio.
           </audio>
         </div>
+        <DownloadBtn url={msg.mediaUrl} filename="audio.ogg" />
       </div>
     );
   }
-  if (mt === "video" && msg.mediaUrl) {
+
+  if (mt === "video") {
+    if (!msg.mediaUrl) {
+      return (
+        <div className="flex items-center gap-2">
+          <Video className={cn("h-4 w-4 flex-shrink-0", textCls)} />
+          <span className="text-sm text-zinc-400 italic">Vídeo (não disponível)</span>
+        </div>
+      );
+    }
     return (
       <div>
-        <video src={msg.mediaUrl} controls className="rounded-xl max-w-full max-h-48 mb-1" />
-        {msg.body && msg.body !== "[vídeo]" && <p className="text-sm break-words">{msg.body}</p>}
+        <video src={msg.mediaUrl} controls className="rounded-xl max-w-[240px] max-h-52" />
+        {msg.body && !["[vídeo]", "vídeo"].includes(msg.body) && <p className="text-sm break-words mt-1">{msg.body}</p>}
+        <DownloadBtn url={msg.mediaUrl} filename="video.mp4" />
       </div>
     );
   }
-  if ((mt === "document" || mt === "file") && msg.mediaUrl) {
+
+  if (mt === "document" || mt === "file") {
+    if (!msg.mediaUrl) {
+      return (
+        <div className={cn("flex items-center gap-2", fromMe ? "text-black" : "text-zinc-200")}>
+          <File className="h-4 w-4 flex-shrink-0" />
+          <span className="text-sm">{msg.body || "Documento"}</span>
+        </div>
+      );
+    }
     return (
-      <a href={msg.mediaUrl} target="_blank" rel="noopener noreferrer" className={cn("flex items-center gap-2 hover:opacity-75", fromMe ? "text-black" : "text-zinc-200")}>
-        <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0", fromMe ? "bg-black/10" : "bg-white/10")}>
+      <div className={cn("flex items-center gap-2 min-w-[180px]", fromMe ? "text-black" : "text-zinc-200")}>
+        <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0", fromMe ? "bg-black/10" : "bg-white/10")}>
           <File className="h-5 w-5" />
         </div>
-        <div>
-          <div className="text-sm font-medium">{msg.body || "Documento"}</div>
-          <div className={cn("text-[10px]", textCls)}>Clique para baixar</div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-medium truncate">{msg.body || "Documento"}</div>
+          <a href={msg.mediaUrl} download target="_blank" rel="noopener noreferrer" className={cn("text-[10px] hover:underline flex items-center gap-1", textCls)}>
+            <Download className="h-3 w-3" /> Baixar arquivo
+          </a>
         </div>
-        <Download className={cn("h-4 w-4 ml-auto", textCls)} />
-      </a>
+      </div>
     );
   }
+
+  if (mt === "sticker" && msg.mediaUrl) {
+    return <img src={msg.mediaUrl} alt="sticker" className="max-w-[120px] max-h-24 object-contain" />;
+  }
+
   // Fallback: icon + text
-  const icons: Record<string, any> = { image: Image, audio: Volume2, video: Video, sticker: "🎭" };
-  const Icon = typeof icons[mt] === "string" ? null : icons[mt];
+  const iconMap: Record<string, any> = { image: Image, audio: Volume2, video: Video };
+  const Icon = iconMap[mt];
   return (
     <div className="flex items-center gap-1.5">
-      {Icon && <Icon className={cn("h-4 w-4 flex-shrink-0", textCls)} />}
+      {Icon ? <Icon className={cn("h-4 w-4 flex-shrink-0", textCls)} /> : null}
       <span className="break-words">{msg.body}</span>
     </div>
   );
@@ -890,7 +991,8 @@ export default function Conversas() {
     setShowTicketMenu(false);
   };
 
-  const markRead = async (ticketId: number) => {
+  const markRead = async (ticketId: number, isSpy = false) => {
+    // Always clear unread count in the local UI
     queryClient.setQueriesData({ queryKey: getListTicketsQueryKey() }, (old: any) => {
       if (!old) return old;
       const patch = (list: any[]) => list.map((t: any) => t.id === ticketId ? { ...t, unreadMessages: 0 } : t);
@@ -899,7 +1001,9 @@ export default function Conversas() {
       if (old?.data) return { ...old, data: patch(old.data) };
       return old;
     });
-    authFetch(`/tickets/${ticketId}/mark-read`, { method: "PATCH" }).then(() => {
+    // Pass spy=true to suppress WhatsApp read receipt (tiques ficam cinzas)
+    const url = isSpy ? `/tickets/${ticketId}/mark-read?spy=true` : `/tickets/${ticketId}/mark-read`;
+    authFetch(url, { method: "PATCH" }).then(() => {
       queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
     });
   };
@@ -911,7 +1015,8 @@ export default function Conversas() {
     setShowTicketMenu(false);
     setChatSearch("");
     setShowChatSearch(false);
-    if (!spyMode) markRead(ticketId);
+    // spy=true → remove badge do CRM mas NÃO envia visto para o WhatsApp
+    markRead(ticketId, spyMode);
   };
 
   const handleMainTabChange = (t: MainTab) => {

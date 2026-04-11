@@ -1,7 +1,8 @@
 import { Router, IRouter } from "express";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
-import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable } from "@workspace/db";
+import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable, messagesTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
+import { waManager } from "../lib/whatsapp-manager";
 
 const router: IRouter = Router();
 
@@ -218,7 +219,42 @@ router.patch("/tickets/:id/mark-unread", authMiddleware, async (req, res): Promi
 
 router.patch("/tickets/:id/mark-read", authMiddleware, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
+  const spy = req.query.spy === "true" || req.body?.spy === true;
+
+  // Always clear unread in DB
   await db.update(ticketsTable).set({ unreadMessages: 0 }).where(eq(ticketsTable.id, id));
+
+  // Only send WhatsApp read receipt if NOT spy mode
+  if (!spy) {
+    try {
+      const [ticket] = await db.select().from(ticketsTable).where(eq(ticketsTable.id, id));
+      if (ticket?.whatsappId && ticket?.contactId && ticket?.channel === "whatsapp" && waManager.isActive(ticket.whatsappId)) {
+        const [contact] = await db.select().from(contactsTable).where(eq(contactsTable.id, ticket.contactId));
+        if (contact?.number) {
+          // Get all unread incoming messages to mark as read
+          const unreadMsgs = await db.select().from(messagesTable)
+            .where(and(eq(messagesTable.ticketId, id), eq(messagesTable.fromMe, false), eq(messagesTable.read, false)));
+
+          if (unreadMsgs.length > 0) {
+            const jid = contact.number.includes("@") ? contact.number : `${contact.number}@s.whatsapp.net`;
+            const msgKeys = unreadMsgs
+              .filter(m => m.waMessageId)
+              .map(m => ({ remoteJid: jid, id: m.waMessageId!, fromMe: false }));
+
+            if (msgKeys.length > 0) {
+              await waManager.sendReadReceipt(ticket.whatsappId, jid, msgKeys);
+            }
+            // Mark messages as read in DB
+            await db.update(messagesTable).set({ read: true })
+              .where(and(eq(messagesTable.ticketId, id), eq(messagesTable.fromMe, false)));
+          }
+        }
+      }
+    } catch (e: any) {
+      console.error(`[MARK-READ] Error sending read receipt:`, e?.message);
+    }
+  }
+
   res.json({ success: true });
 });
 

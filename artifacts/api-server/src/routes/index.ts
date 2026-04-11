@@ -18,6 +18,8 @@ import appointmentsRouter from "./appointments";
 import ticketNotesRouter from "./ticket-notes";
 import closeReasonsRouter from "./close-reasons";
 import ticketFilesRouter from "./ticket-files";
+import path from "path";
+import { existsSync } from "fs";
 
 const router: IRouter = Router();
 
@@ -40,5 +42,17 @@ router.use(appointmentsRouter);
 router.use(ticketNotesRouter);
 router.use(closeReasonsRouter);
 router.use(ticketFilesRouter);
+
+// Serve WhatsApp media files (downloaded inline)
+const WA_MEDIA_DIR = path.resolve("/tmp/whatsapp-media");
+router.get("/wa-media/:filename", (req, res) => {
+  const filename = req.params.filename.replace(/\.\./g, "");
+  const filepath = path.join(WA_MEDIA_DIR, filename);
+  if (!existsSync(filepath)) {
+    res.status(404).json({ error: "Mídia não encontrada" });
+    return;
+  }
+  res.sendFile(filepath);
+});
 
 export default router;

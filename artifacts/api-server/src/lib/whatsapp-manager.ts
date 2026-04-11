@@ -360,6 +360,32 @@ class WhatsappManager extends EventEmitter {
             }
           }
 
+          // Download and save incoming media files for inline display
+          if (["image", "audio", "video", "document", "sticker"].includes(mediaType) && !isSentByMe) {
+            try {
+              let ext = ({ image: "jpg", video: "mp4", audio: "ogg", document: "bin", sticker: "webp" } as Record<string, string>)[mediaType] || "bin";
+              if (mediaType === "document") {
+                const fn: string = (unwrapped as any).documentMessage?.fileName || "";
+                const docExt = fn.split(".").pop();
+                if (docExt && docExt.length <= 5) ext = docExt;
+              }
+              if (mediaType === "audio") {
+                const mimetype: string = (unwrapped as any).audioMessage?.mimetype || "";
+                if (mimetype.includes("mpeg")) ext = "mp3";
+                else if (mimetype.includes("mp4")) ext = "mp4";
+              }
+              const safeMsgId = (waMessageId || Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/gi, "");
+              const savedName = `${Date.now()}_${safeMsgId}.${ext}`;
+              const downloadedUrl = await this.downloadAndSaveMedia(connectionId, msg, savedName);
+              if (downloadedUrl) {
+                mediaUrl = downloadedUrl;
+                console.log(`[WA] media saved: ${downloadedUrl}`);
+              }
+            } catch (e: any) {
+              console.error(`[WA] media download error:`, e?.message);
+            }
+          }
+
           // For group messages, prepend sender name so agents know who wrote it
           const finalBody = isGroupMsg && !isSentByMe && senderName
             ? `*${senderName}:* ${body}`
@@ -435,6 +461,34 @@ class WhatsappManager extends EventEmitter {
       await session.sock.logout();
     } catch {}
     this.sessions.delete(connectionId);
+  }
+
+  async sendReadReceipt(connectionId: number, jid: string, messageKeys: any[]): Promise<void> {
+    const session = this.sessions.get(connectionId);
+    if (!session) return;
+    try {
+      await session.sock.readMessages(messageKeys);
+    } catch (e: any) {
+      console.error(`[WA] readMessages error:`, e?.message);
+    }
+  }
+
+  async downloadAndSaveMedia(connectionId: number, msg: any, savedName: string): Promise<string | null> {
+    const session = this.sessions.get(connectionId);
+    if (!session) return null;
+    try {
+      const { downloadMediaMessage } = await getBaileys();
+      const buf: Buffer = await downloadMediaMessage(msg, "buffer", {}, { logger: { level: "silent", trace: () => {}, debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, fatal: () => {}, child: () => ({} as any) }, reuploadRequest: session.sock.updateMediaMessage });
+      if (!buf || buf.length === 0) return null;
+      const MEDIA_DIR = path.resolve("/tmp/whatsapp-media");
+      if (!existsSync(MEDIA_DIR)) mkdirSync(MEDIA_DIR, { recursive: true });
+      const filepath = path.join(MEDIA_DIR, savedName);
+      writeFileSync(filepath, buf);
+      return `/api/wa-media/${savedName}`;
+    } catch (e: any) {
+      console.error(`[WA] downloadMedia error:`, e?.message);
+      return null;
+    }
   }
 
   async sendTextMessage(connectionId: number, jid: string, text: string): Promise<string | undefined> {
