@@ -675,26 +675,22 @@ export default function Conversas() {
     return {};
   })();
 
-  const { data: ticketsData, isLoading: ticketsLoading } = useListTickets(ticketParams, { query: { refetchInterval: 8000 } });
+  const { data: ticketsData, isLoading: ticketsLoading } = useListTickets(ticketParams, { query: { refetchInterval: 6000 } });
   const rawTickets = ticketsData as any;
   const allTicketList: any[] = rawTickets?.tickets || rawTickets?.data || (Array.isArray(rawTickets) ? rawTickets : []);
 
-  // For "abertas" merge open+pending
-  const { data: pendingData } = useListTickets({ status: "pending", isGroup: "false", limit: 50 } as any, { query: { enabled: mainTab === "abertas", refetchInterval: 10000 } });
-  const pendingRaw = pendingData as any;
-  const pendingList: any[] = pendingRaw?.tickets || pendingRaw?.data || (Array.isArray(pendingRaw) ? pendingRaw : []);
+  // Count badges: pending (for "abertas" tab) and groups
+  const { data: pendingCountData } = useListTickets({ status: "pending", isGroup: "false", limit: 1 } as any, { query: { refetchInterval: 10000 } });
+  const { data: groupCountData } = useListTickets({ isGroup: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
+  const pendingCount = (pendingCountData as any)?.total || 0;
+  const groupCount = (groupCountData as any)?.total || 0;
 
-  const { data: groupData } = useListTickets({ isGroup: "true", limit: 1 } as any, { query: { refetchInterval: 10000 } });
-  const groupCount = (groupData as any)?.total || 0;
-  const pendingCount = (pendingData as any)?.total || 0;
-
-  // Merge open + pending for "abertas"
+  // Ticket list sorted by most recent
   const ticketList = useMemo(() => {
-    if (mainTab !== "abertas") return allTicketList;
-    const merged = [...allTicketList];
-    pendingList.forEach((p: any) => { if (!merged.find((t: any) => t.id === p.id)) merged.push(p); });
-    return merged.sort((a: any, b: any) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
-  }, [allTicketList, pendingList, mainTab]);
+    return [...allTicketList].sort((a: any, b: any) =>
+      new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
+    );
+  }, [allTicketList]);
 
   const { data: messagesData } = useListMessages(selectedId!, undefined, {
     query: { enabled: selectedId !== null, refetchInterval: selectedId !== null ? 5000 : false }

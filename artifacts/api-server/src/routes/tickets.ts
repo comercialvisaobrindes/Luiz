@@ -1,5 +1,5 @@
 import { Router, IRouter } from "express";
-import { eq, and, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 
@@ -39,12 +39,20 @@ router.get("/tickets", authMiddleware, async (req, res): Promise<void> => {
   const offset = (pageNum - 1) * limitNum;
 
   const conditions = [];
-  if (status) conditions.push(eq(ticketsTable.status, status));
+  if (status) {
+    // Support comma-separated status values, e.g. "open,pending"
+    const statusList = status.split(",").map(s => s.trim()).filter(Boolean);
+    if (statusList.length === 1) {
+      conditions.push(eq(ticketsTable.status, statusList[0]));
+    } else if (statusList.length > 1) {
+      conditions.push(inArray(ticketsTable.status, statusList));
+    }
+  }
   if (queueId) conditions.push(eq(ticketsTable.queueId, parseInt(queueId, 10)));
   if (userId) conditions.push(eq(ticketsTable.userId, parseInt(userId, 10)));
   // isGroup filter: "true" = group chats only, "false" = individual chats only
   if (isGroup === "true") conditions.push(eq(ticketsTable.isGroup, true));
-  else if (isGroup === "false" || !isGroup) conditions.push(eq(ticketsTable.isGroup, false));
+  else if (isGroup === "false") conditions.push(eq(ticketsTable.isGroup, false));
 
   const baseQuery = conditions.length > 0
     ? db.select().from(ticketsTable).where(and(...conditions))
