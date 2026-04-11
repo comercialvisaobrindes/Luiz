@@ -53,8 +53,8 @@ export default function Login() {
     <div className="flex min-h-screen items-center justify-center bg-zinc-950 p-4">
       <Card className="w-full max-w-md border-zinc-800 bg-zinc-900 text-zinc-100">
         <CardHeader className="space-y-2 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-emerald-500">
-            <span className="text-2xl font-bold text-white">V</span>
+          <div className="mx-auto mb-4 flex items-center justify-center">
+            <img src="/visao-logo.png" alt="Visão CRM" className="h-16 w-auto object-contain" />
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight">Visão CRM</CardTitle>
           <CardDescription className="text-zinc-400">
