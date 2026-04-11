@@ -162,10 +162,11 @@ class WhatsappManager extends EventEmitter {
         console.log(`[WA] ${connectionId} msg jid=${jid} fromMe=${msg.key?.fromMe} type=${type} keys=${msgKeys.join(",")}`);
 
         if (!msg.message) { console.log(`[WA] ${connectionId} skip: no msg.message`); continue; }
-        // Skip broadcast and status (but NOT @g.us groups — we handle those now)
+        // Skip broadcast and status
         if (jid.endsWith("@broadcast") || jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: broadcast/status`); continue; }
-        // Skip @lid JIDs — these are internal WhatsApp Linked Device IDs, not real phone numbers
-        if (jid.endsWith("@lid")) { console.log(`[WA] ${connectionId} skip: lid jid`); continue; }
+        // Skip @lid JIDs ONLY for fromMe messages (linked device receipts/outgoing sync)
+        // Incoming @lid messages come from real contacts in WhatsApp's new LID system — must process
+        if (jid.endsWith("@lid") && msg.key?.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe lid jid (linked device receipt)`); continue; }
 
         const isGroupMsg = jid.endsWith("@g.us");
         // Check settings: skip group messages if ignoreGroups is enabled
@@ -191,7 +192,7 @@ class WhatsappManager extends EventEmitter {
         }
 
         // Skip protocol/utility messages before processing body
-        const UTILITY_KEYS = ["protocolMessage", "senderKeyDistributionMessage", "reactionMessage", "messageContextInfo"];
+        const UTILITY_KEYS = ["protocolMessage", "senderKeyDistributionMessage", "reactionMessage", "messageContextInfo", "callLogMessagesNotification"];
         if (msgKeys.length > 0 && msgKeys.every((k) => UTILITY_KEYS.includes(k))) {
           console.log(`[WA] ${connectionId} skip: utility message (${msgKeys.join(",")})`);
           continue;
