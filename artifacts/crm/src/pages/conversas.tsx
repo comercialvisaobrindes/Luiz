@@ -10,6 +10,7 @@ import {
   CheckCheck, Clock, Inbox, XCircle, UserCheck, Bot, UsersRound, Tag, Check,
   ExternalLink, Trash2, Mic, MicOff, SearchCode, Briefcase, AlertTriangle,
   File, Image, Volume2, Video, Download, UserPlus, Users, Eye,
+  CalendarClock, History, AlertCircle, Globe, Captions,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
@@ -35,6 +36,18 @@ function timeStr(date: string) {
     const diff = Math.floor((now.getTime() - d.getTime()) / 86400000);
     return diff === 1 ? "ontem" : `${diff}d`;
   } catch { return ""; }
+}
+
+function slaStr(lastCustomerMessageAt: string | null | undefined): { text: string; level: "ok" | "warn" | "danger" } | null {
+  if (!lastCustomerMessageAt) return null;
+  try {
+    const ms = Date.now() - new Date(lastCustomerMessageAt).getTime();
+    const mins = Math.floor(ms / 60000);
+    if (mins < 60) return null;
+    const hours = Math.floor(mins / 60);
+    const text = hours < 24 ? `${hours}h sem resposta` : `${Math.floor(hours / 24)}d sem resposta`;
+    return { text, level: hours >= 4 ? "danger" : "warn" };
+  } catch { return null; }
 }
 
 function ContactAvatar({ contactId, name, size = "md", unread = false }: { contactId?: number; name: string; size?: "sm" | "md" | "lg"; unread?: boolean }) {
@@ -277,6 +290,12 @@ function MediaBubble({ msg, fromMe }: { msg: any; fromMe: boolean }) {
             Seu navegador não suporta áudio.
           </audio>
         </div>
+        {msg.transcription && (
+          <div className={cn("flex items-start gap-1.5 px-2 py-1.5 rounded-lg text-[11px] leading-snug mt-0.5", fromMe ? "bg-black/10 text-black/70" : "bg-white/5 text-zinc-400")}>
+            <Captions className="h-3 w-3 flex-shrink-0 mt-0.5 opacity-60" />
+            <span className="italic">{msg.transcription}</span>
+          </div>
+        )}
         <DownloadBtn url={msg.mediaUrl} filename="audio.ogg" />
       </div>
     );
@@ -781,7 +800,8 @@ function AppointmentForm({ contactId, contactName, onClose, onSaved }: { contact
 // ─── Info Panel ───────────────────────────────────────────────────────────────
 function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: () => void; onTagsChanged?: () => void }) {
   const contact = ticket?.contact;
-  const [tab, setTab] = useState<"contact" | "notes" | "schedule">("contact");
+  const [tab, setTab] = useState<"contact" | "notes" | "schedule" | "history">("contact");
+  const [contactHistory, setContactHistory] = useState<any[]>([]);
   const [tagIds, setTagIds] = useState<number[]>(ticket?.tagIds || []);
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [showApptForm, setShowApptForm] = useState(false);
@@ -801,7 +821,17 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
   useEffect(() => {
     if (tab === "notes") loadNotes();
     if (tab === "schedule") loadAppts();
+    if (tab === "history" && contact?.id) loadHistory();
   }, [tab, ticket?.id]);
+
+  const loadHistory = async () => {
+    if (!contact?.id) return;
+    const res = await authFetch(`/tickets?contactId=${contact.id}&status=open,pending,closed&limit=20`);
+    if (res.ok) {
+      const data = await res.json();
+      setContactHistory((data.tickets || []).filter((t: any) => t.id !== ticket?.id));
+    }
+  };
 
   const loadNotes = async () => {
     const res = await authFetch(`/tickets/${ticket.id}/notes`);
@@ -852,7 +882,7 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
       <div className="w-[295px] flex-shrink-0 border-l border-white/5 bg-[#111214] flex flex-col overflow-y-auto">
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
           <div className="flex gap-1">
-            {([{ id: "contact", label: "Contato" }, { id: "notes", label: "Notas" }, { id: "schedule", label: "Agenda" }] as const).map(t => (
+            {([{ id: "contact", label: "Contato" }, { id: "notes", label: "Notas" }, { id: "schedule", label: "Agenda" }, { id: "history", label: "Histórico" }] as const).map(t => (
               <button key={t.id} onClick={() => setTab(t.id)} className={cn("text-[11px] font-medium px-2.5 py-1 rounded-md transition-colors", tab === t.id ? "text-white bg-white/10" : "text-zinc-500 hover:text-white")}>
                 {t.label}
               </button>
@@ -965,6 +995,30 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
             </button>
           </div>
         )}
+
+        {/* HISTORY TAB */}
+        {tab === "history" && (
+          <div className="flex-1 p-4 space-y-2">
+            {contactHistory.length === 0 && (
+              <div className="text-xs text-zinc-600 italic text-center py-8">
+                <History className="h-6 w-6 mx-auto mb-2 opacity-30" />
+                Sem histórico anterior de conversas
+              </div>
+            )}
+            {contactHistory.map((t: any) => (
+              <div key={t.id} className="bg-[#1a1c1e] border border-white/5 rounded-xl p-3 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className={cn("text-[9px] font-semibold px-1.5 py-0.5 rounded-full", t.status === "closed" ? "bg-zinc-700 text-zinc-300" : t.status === "open" ? "bg-[#22c55e]/15 text-[#22c55e]" : "bg-yellow-500/15 text-yellow-400")}>
+                    {t.status === "closed" ? "ENCERRADA" : t.status === "open" ? "ABERTA" : "AGUARDANDO"}
+                  </span>
+                  <span className="text-[10px] text-zinc-600">{timeStr(t.updatedAt || t.createdAt)}</span>
+                </div>
+                <div className="text-xs text-zinc-400 truncate">{t.lastMessage || "Sem mensagens"}</div>
+                {t.user && <div className="text-[10px] text-zinc-600 flex items-center gap-1"><UserCheck className="h-2.5 w-2.5" />{t.user.name}</div>}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );
@@ -989,6 +1043,13 @@ export default function Conversas() {
   const [showChatSearch, setShowChatSearch] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
   const [spyTicket, setSpyTicket] = useState<any>(null);
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [scheduleBody, setScheduleBody] = useState("");
+  const [scheduleAt, setScheduleAt] = useState("");
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [globalResults, setGlobalResults] = useState<{ contacts: any[]; tickets: any[] } | null>(null);
+  const [globalLoading, setGlobalLoading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const queryClient = useQueryClient();
@@ -1021,6 +1082,20 @@ export default function Conversas() {
     connect();
     return () => { es?.close(); clearTimeout(retryTimeout); };
   }, [queryClient]);
+
+  // Global search debounce
+  useEffect(() => {
+    if (!globalQuery || globalQuery.trim().length < 2) { setGlobalResults(null); return; }
+    setGlobalLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await authFetch(`/search?q=${encodeURIComponent(globalQuery.trim())}`);
+        const data = await r.json();
+        setGlobalResults(data);
+      } catch { setGlobalResults(null); } finally { setGlobalLoading(false); }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [globalQuery]);
 
   const { data: quickRepliesData } = useListQuickReplies();
   const allQuickReplies: any[] = (quickRepliesData as any) || [];
@@ -1222,6 +1297,97 @@ export default function Conversas() {
       {showNewContact && <NewContactModal onClose={() => setShowNewContact(false)} onCreated={(t) => { setSelectedId(t.id); setMainTab("abertas"); }} />}
       {showCloseReason && <CloseReasonModal onClose={() => setShowCloseReason(false)} onConfirm={handleClose} />}
       {spyTicket && <SpyModal ticket={spyTicket} onClose={() => setSpyTicket(null)} />}
+
+      {/* ── Global Search Modal ── */}
+      {showGlobalSearch && (
+        <div className="fixed inset-0 z-[300] flex items-start justify-center pt-[10vh] px-4" onClick={() => { setShowGlobalSearch(false); setGlobalQuery(""); setGlobalResults(null); }}>
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+          <div className="relative w-full max-w-xl bg-[#111318] rounded-2xl shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5">
+              <Search className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+              <input autoFocus className="flex-1 bg-transparent text-sm text-zinc-200 placeholder:text-zinc-500 outline-none" placeholder="Buscar contatos, mensagens..." value={globalQuery} onChange={e => setGlobalQuery(e.target.value)} />
+              {globalLoading && <div className="h-4 w-4 border-2 border-[#22c55e]/30 border-t-[#22c55e] rounded-full animate-spin" />}
+              <button onClick={() => { setShowGlobalSearch(false); setGlobalQuery(""); setGlobalResults(null); }}><X className="h-4 w-4 text-zinc-500 hover:text-white" /></button>
+            </div>
+            <div className="max-h-[50vh] overflow-y-auto">
+              {!globalResults && !globalLoading && (
+                <div className="px-4 py-8 text-center text-sm text-zinc-600">Digite pelo menos 2 caracteres para buscar</div>
+              )}
+              {globalResults && globalResults.contacts.length === 0 && globalResults.tickets.length === 0 && (
+                <div className="px-4 py-8 text-center text-sm text-zinc-600">Nenhum resultado encontrado</div>
+              )}
+              {globalResults && globalResults.contacts.length > 0 && (
+                <div>
+                  <div className="px-4 py-2 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider border-b border-white/5">Contatos</div>
+                  {globalResults.contacts.map((c: any) => (
+                    <button key={c.id} onClick={() => { setShowGlobalSearch(false); setGlobalQuery(""); setGlobalResults(null); }} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left">
+                      <ContactAvatar contactId={c.id} name={c.name} size="sm" />
+                      <div>
+                        <div className="text-sm text-white font-medium">{c.name}</div>
+                        <div className="text-xs text-zinc-500">{c.number}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {globalResults && globalResults.tickets.length > 0 && (
+                <div>
+                  <div className="px-4 py-2 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider border-b border-white/5 border-t border-t-white/5">Mensagens</div>
+                  {globalResults.tickets.map((t: any) => (
+                    <button key={t.id} onClick={() => { setShowGlobalSearch(false); setGlobalQuery(""); setGlobalResults(null); setMainTab(t.status === "closed" ? "encerradas" : "abertas"); setSelectedId(t.id); }} className="w-full flex items-start gap-3 px-4 py-3 hover:bg-white/5 transition-colors text-left">
+                      <ContactAvatar contactId={t.contact?.id} name={t.contact?.name || `#${t.id}`} size="sm" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm text-white font-medium truncate">{t.contact?.name || `Conversa #${t.id}`}</div>
+                        <div className="text-xs text-zinc-400 truncate italic">"{t.matchingMessage}"</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Schedule Message Modal ── */}
+      {showSchedule && selectedTicket && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center px-4" onClick={() => setShowSchedule(false)}>
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+          <div className="relative w-full max-w-md bg-[#111318] rounded-2xl shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-white/5">
+              <CalendarClock className="h-4 w-4 text-[#22c55e]" />
+              <span className="text-sm font-semibold text-white">Agendar Mensagem</span>
+              <button onClick={() => setShowSchedule(false)} className="ml-auto"><X className="h-4 w-4 text-zinc-500 hover:text-white" /></button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="text-xs text-zinc-400 block mb-1">Mensagem</label>
+                <textarea rows={3} className="w-full bg-[#1a1c1e] border border-white/10 rounded-xl px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 resize-none" placeholder="Digite a mensagem que será enviada..." value={scheduleBody} onChange={e => setScheduleBody(e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-zinc-400 block mb-1">Data e Hora do Envio</label>
+                <input type="datetime-local" className="w-full bg-[#1a1c1e] border border-white/10 rounded-xl px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} min={new Date(Date.now() + 60000).toISOString().slice(0, 16)} />
+              </div>
+              <button
+                disabled={!scheduleBody.trim() || !scheduleAt}
+                onClick={async () => {
+                  if (!scheduleBody.trim() || !scheduleAt || !selectedId) return;
+                  await authFetch(`/tickets/${selectedId}/scheduled-messages`, {
+                    method: "POST",
+                    body: JSON.stringify({ body: scheduleBody, scheduledAt: new Date(scheduleAt).toISOString() }),
+                  });
+                  setShowSchedule(false);
+                  setScheduleBody("");
+                  setScheduleAt("");
+                }}
+                className="w-full py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40 transition-colors"
+              >
+                Agendar Envio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {showCreateDeal && selectedTicket && <CreateDealModal ticket={selectedTicket} onClose={() => setShowCreateDeal(false)} />}
       {showFileLibrary && <FileLibraryModal onSelect={handleLibraryFile} onClose={() => setShowFileLibrary(false)} />}
       {showTransfer && selectedId && (
@@ -1234,9 +1400,14 @@ export default function Conversas() {
       <div className="w-[270px] flex-shrink-0 border-r border-white/5 flex flex-col">
         <div className="flex items-center justify-between px-3 py-3 border-b border-white/5">
           <h2 className="font-semibold text-white text-base">Conversas</h2>
-          <button onClick={() => setShowNewContact(true)} className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white transition-colors" title="Nova conversa">
-            <Plus className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setShowGlobalSearch(true)} className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white transition-colors" title="Busca global">
+              <Globe className="h-4 w-4" />
+            </button>
+            <button onClick={() => setShowNewContact(true)} className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-400 hover:text-white transition-colors" title="Nova conversa">
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
         </div>
         <div className="px-3 py-2 border-b border-white/5">
           <div className="relative">
@@ -1314,12 +1485,23 @@ export default function Conversas() {
                       {unread && !isPending && <span className="h-4 min-w-[16px] px-1 bg-yellow-500 rounded-full text-[10px] flex items-center justify-center text-black font-bold flex-shrink-0 ml-1">{ticket.unreadMessages}</span>}
                       {isPending && <span className="h-4 px-1.5 bg-orange-500 rounded-full text-[9px] flex items-center justify-center text-white font-bold flex-shrink-0 ml-1">AGUARD</span>}
                     </div>
-                    {ticket.user && (
-                      <div className="flex items-center gap-1 mt-0.5">
-                        <UserCheck className="h-2.5 w-2.5 text-zinc-600" />
-                        <span className="text-[10px] text-zinc-600">{ticket.user.name}</span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2 mt-0.5">
+                      {ticket.user && (
+                        <div className="flex items-center gap-1">
+                          <UserCheck className="h-2.5 w-2.5 text-zinc-600" />
+                          <span className="text-[10px] text-zinc-600">{ticket.user.name}</span>
+                        </div>
+                      )}
+                      {(() => {
+                        const sla = !isPending && ticket.status === "open" ? slaStr(ticket.lastCustomerMessageAt) : null;
+                        if (!sla) return null;
+                        return (
+                          <span className={cn("flex items-center gap-0.5 text-[9px] font-semibold px-1 py-0.5 rounded", sla.level === "danger" ? "bg-red-500/15 text-red-400" : "bg-yellow-500/15 text-yellow-400")}>
+                            <Clock className="h-2.5 w-2.5" />{sla.text}
+                          </span>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1503,6 +1685,9 @@ export default function Conversas() {
                   </button>
                   <button onClick={(e) => { e.stopPropagation(); setShowAttachMenu(v => !v); setShowEmoji(false); }} className={cn("text-zinc-500 hover:text-zinc-300 flex-shrink-0", showAttachMenu && "text-[#22c55e]")} title="Anexar">
                     <Paperclip className="h-5 w-5" />
+                  </button>
+                  <button onClick={(e) => { e.stopPropagation(); setShowSchedule(v => !v); setShowEmoji(false); setShowAttachMenu(false); }} className={cn("text-zinc-500 hover:text-zinc-300 flex-shrink-0", showSchedule && "text-[#22c55e]")} title="Agendar mensagem" disabled={selectedTicket.status === "pending"}>
+                    <CalendarClock className="h-5 w-5" />
                   </button>
                   <button onClick={isRecording ? stopRecording : startRecording} className={cn("flex-shrink-0", isRecording ? "text-red-400 animate-pulse" : "text-zinc-500 hover:text-zinc-300")} title={isRecording ? "Parar gravação" : "Gravar áudio"}>
                     {isRecording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}

@@ -16,6 +16,7 @@ export const messagesTable = pgTable("messages", {
   contactId: integer("contact_id").references(() => contactsTable.id),
   quotedMsgId: integer("quoted_msg_id"),
   waMessageId: text("wa_message_id"), // WhatsApp message ID for deduplication
+  transcription: text("transcription"), // Auto-transcription of audio messages (Whisper)
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

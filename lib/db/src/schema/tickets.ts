@@ -17,6 +17,7 @@ export const ticketsTable = pgTable("tickets", {
   whatsappId: integer("whatsapp_id").references(() => whatsappConnectionsTable.id),
   isGroup: boolean("is_group").notNull().default(false),
   channel: text("channel").notNull().default("whatsapp"), // whatsapp, instagram, facebook, email
+  lastCustomerMessageAt: timestamp("last_customer_message_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

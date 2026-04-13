@@ -19,6 +19,8 @@ import {
   PanelLeftOpen,
   Bot,
   Tag,
+  Circle,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -36,11 +38,19 @@ const NAV_ITEMS = [
   { href: "/database", label: "Database", icon: Database },
 ];
 
+const STATUS_OPTIONS = [
+  { value: "online", label: "Online", color: "#22c55e" },
+  { value: "away", label: "Ausente", color: "#f59e0b" },
+  { value: "offline", label: "Offline", color: "#6b7280" },
+];
+
 export function Sidebar() {
   const [location] = useLocation();
   const { logout, user } = useAuth();
   const { theme, setTheme, logo } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
+  const [showStatusMenu, setShowStatusMenu] = useState(false);
+  const [userStatus, setUserStatus] = useState<string>(user?.status || "offline");
   const isAdmin = user?.profile === "admin";
 
   const { data: unreadData } = useListTickets(
@@ -48,6 +58,22 @@ export function Sidebar() {
     { query: { refetchInterval: 15000 } }
   );
   const unreadCount = (unreadData as any)?.total || 0;
+
+  const token = () => localStorage.getItem("crm_token") || "";
+
+  const updateStatus = async (status: string) => {
+    setUserStatus(status);
+    setShowStatusMenu(false);
+    try {
+      await fetch("/api/users/me/status", {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+    } catch { /* silent */ }
+  };
+
+  const currentStatusOpt = STATUS_OPTIONS.find(s => s.value === userStatus) || STATUS_OPTIONS[2];
 
   const isActive = (href: string, exact?: boolean) => {
     if (exact) return location === href;
@@ -135,6 +161,38 @@ export function Sidebar() {
 
       {/* Bottom */}
       <div className="border-t border-white/5 px-1.5 py-2 space-y-0.5">
+        {/* Status selector */}
+        <div className="relative">
+          <button
+            onClick={() => setShowStatusMenu(v => !v)}
+            className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
+            title={`Status: ${currentStatusOpt.label}`}
+          >
+            <Circle className="h-3 w-3 flex-shrink-0 fill-current" style={{ color: currentStatusOpt.color }} />
+            {!collapsed && (
+              <>
+                <span className="flex-1 text-left text-sm">{currentStatusOpt.label}</span>
+                <ChevronDown className="h-3 w-3 opacity-50" />
+              </>
+            )}
+          </button>
+          {showStatusMenu && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl overflow-hidden z-50">
+              {STATUS_OPTIONS.map(opt => (
+                <button
+                  key={opt.value}
+                  onClick={() => updateStatus(opt.value)}
+                  className={cn("w-full flex items-center gap-2.5 px-3 py-2.5 text-sm transition-colors hover:bg-white/5", userStatus === opt.value ? "text-white" : "text-zinc-400")}
+                >
+                  <Circle className="h-2.5 w-2.5 flex-shrink-0 fill-current" style={{ color: opt.color }} />
+                  <span>{opt.label}</span>
+                  {userStatus === opt.value && <span className="ml-auto text-[10px] text-zinc-500">✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         <Link href="/configuracoes">
           <div
             className={cn(

@@ -59,6 +59,20 @@ router.post("/users", authMiddleware, async (req, res): Promise<void> => {
   res.status(201).json(result);
 });
 
+// Quick endpoint to update my own status
+router.patch("/users/me/status", authMiddleware, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as number;
+  const { status } = req.body;
+  const validStatuses = ["online", "away", "offline"];
+  if (!status || !validStatuses.includes(status)) {
+    res.status(400).json({ error: "Status deve ser: online, away ou offline" });
+    return;
+  }
+  await db.update(usersTable).set({ status }).where(eq(usersTable.id, userId));
+  const result = await getUserWithQueues(userId);
+  res.json(result);
+});
+
 router.get("/users/:id", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);

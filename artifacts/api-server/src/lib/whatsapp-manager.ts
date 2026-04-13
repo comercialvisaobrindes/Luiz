@@ -346,6 +346,7 @@ class WhatsappManager extends EventEmitter {
               // Only increment unread for incoming messages from the customer
               unreadMessages: isSentByMe ? (ticket!.unreadMessages || 0) : (ticket!.unreadMessages || 0) + 1,
               status: isSentByMe ? (ticket!.status === "closed" ? "open" : ticket!.status) : (ticket!.status === "closed" ? "pending" : ticket!.status),
+              ...(!isSentByMe ? { lastCustomerMessageAt: new Date() } : {}),
             }).where(eq(ticketsTable.id, ticket!.id));
           }
 
@@ -387,6 +388,46 @@ class WhatsappManager extends EventEmitter {
             }
           }
 
+          // Auto-transcribe audio messages via Whisper
+          let transcription: string | null = null;
+          if (mediaType === "audio" && !isSentByMe && mediaUrl && process.env.OPENAI_API_KEY) {
+            try {
+              const WA_MEDIA_DIR = path.resolve("/tmp/whatsapp-media");
+              const filename = mediaUrl.split("/").pop()!;
+              const filepath = path.join(WA_MEDIA_DIR, filename);
+              if (existsSync(filepath)) {
+                const { createReadStream } = await import("node:fs");
+                const FormData = (await import("form-data")).default;
+                const https = await import("node:https");
+                const form = new FormData();
+                form.append("file", createReadStream(filepath), { filename });
+                form.append("model", "whisper-1");
+                form.append("language", "pt");
+                const whisperResult = await new Promise<any>((resolve, reject) => {
+                  const formHeaders = form.getHeaders();
+                  const req = https.request({
+                    hostname: "api.openai.com",
+                    path: "/v1/audio/transcriptions",
+                    method: "POST",
+                    headers: { ...formHeaders, "Authorization": `Bearer ${process.env.OPENAI_API_KEY}` },
+                  }, (resp) => {
+                    let data = "";
+                    resp.on("data", (chunk: any) => data += chunk);
+                    resp.on("end", () => { try { resolve(JSON.parse(data)); } catch { reject(new Error("Parse error")); } });
+                  });
+                  req.on("error", reject);
+                  form.pipe(req);
+                });
+                if (whisperResult?.text) {
+                  transcription = whisperResult.text;
+                  console.log(`[WA] Whisper transcription: ${transcription?.slice(0, 50)}`);
+                }
+              }
+            } catch (e: any) {
+              console.error(`[WA] Whisper error:`, e?.message);
+            }
+          }
+
           // For group messages, prepend sender name so agents know who wrote it
           const finalBody = isGroupMsg && !isSentByMe && senderName
             ? `*${senderName}:* ${body}`
@@ -400,6 +441,7 @@ class WhatsappManager extends EventEmitter {
             mediaUrl: mediaUrl || null,
             waMessageId: waMessageId || null,
             read: isSentByMe, // messages sent by us are already read
+            transcription: transcription || null,
           });
 
           this.emit("message", connectionId, ticket!.id, finalBody);
