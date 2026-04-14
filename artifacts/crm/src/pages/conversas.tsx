@@ -601,29 +601,98 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
   );
 }
 
-// ─── File Library Modal ───────────────────────────────────────────────────────
-function FileLibraryModal({ onSelect, onClose }: { onSelect: (file: any) => void; onClose: () => void }) {
-  const { data: filesData } = useQuery({ queryKey: ["/api/ticket-files"], queryFn: () => authFetch("/ticket-files").then(r => r.json()) });
-  const files: any[] = Array.isArray(filesData) ? filesData : [];
+// ─── Database Library Modal ───────────────────────────────────────────────────
+type DbTab = "mensagem" | "foto" | "video" | "documento" | "gabarito";
+
+const DB_TABS: { id: DbTab; label: string; icon: React.ElementType }[] = [
+  { id: "mensagem",  label: "Mensagens",  icon: MessageSquare },
+  { id: "foto",      label: "Fotos",      icon: Image },
+  { id: "video",     label: "Vídeos",     icon: Video },
+  { id: "documento", label: "Documentos", icon: File },
+  { id: "gabarito",  label: "Gabaritos",  icon: Paperclip },
+];
+
+function FileLibraryModal({ onSelect, onClose }: { onSelect: (item: any) => void; onClose: () => void }) {
+  const [activeTab, setActiveTab] = useState<DbTab>("mensagem");
+  const { data, isLoading } = useQuery({
+    queryKey: ["db-library", activeTab],
+    queryFn: () => authFetch(`/database-items?type=${activeTab}`).then(r => r.json()),
+  });
+  const items: any[] = Array.isArray(data) ? data : [];
+  const isImage = (item: any) => item.type === "foto" || item.mimeType?.startsWith("image/");
+
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[480px] max-h-[500px] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/5 flex-shrink-0">
-          <h2 className="font-bold text-white text-base">Arquivos do Sistema</h2>
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[540px] max-h-[580px] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/5 flex-shrink-0">
+          <h2 className="font-bold text-white text-sm">Base de Dados</h2>
           <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
         </div>
-        <div className="flex-1 overflow-y-auto p-4">
-          {files.length === 0 ? (
+        {/* Tabs */}
+        <div className="flex border-b border-white/5 flex-shrink-0 overflow-x-auto">
+          {DB_TABS.map(t => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={cn(
+                "flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors",
+                activeTab === t.id
+                  ? "border-[#22c55e] text-[#22c55e]"
+                  : "border-transparent text-zinc-500 hover:text-zinc-300"
+              )}
+            >
+              <t.icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {/* List */}
+        <div className="flex-1 overflow-y-auto p-3">
+          {isLoading ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map(i => <div key={i} className="h-12 bg-[#111214] rounded-xl animate-pulse" />)}
+            </div>
+          ) : items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-32 gap-2 text-zinc-600">
               <File className="h-8 w-8" />
-              <p className="text-xs text-center">Nenhum arquivo disponível. O admin pode fazer upload em Configurações.</p>
+              <p className="text-xs text-center">Nenhum item cadastrado nessa categoria.</p>
+            </div>
+          ) : activeTab === "foto" ? (
+            <div className="grid grid-cols-3 gap-2">
+              {items.map((item: any) => (
+                <button
+                  key={item.id}
+                  onClick={() => { onSelect(item); onClose(); }}
+                  className="rounded-xl overflow-hidden border border-white/5 hover:border-[#22c55e]/40 transition-all group aspect-square bg-black/20 flex items-center justify-center"
+                >
+                  {item.url ? (
+                    <img src={item.url} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                  ) : (
+                    <Image className="h-8 w-8 text-zinc-600" />
+                  )}
+                </button>
+              ))}
             </div>
           ) : (
-            <div className="space-y-2">
-              {files.map((f: any) => (
-                <button key={f.id} onClick={() => { onSelect(f); onClose(); }} className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 border border-white/5 transition-colors text-left">
-                  <File className="h-5 w-5 text-zinc-400 flex-shrink-0" />
-                  <div className="flex-1 min-w-0"><div className="text-sm text-white truncate">{f.name}</div><div className="text-xs text-zinc-500">{f.mimeType}</div></div>
+            <div className="space-y-1.5">
+              {items.map((item: any) => (
+                <button
+                  key={item.id}
+                  onClick={() => { onSelect(item); onClose(); }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 border border-white/5 hover:border-[#22c55e]/30 transition-all text-left"
+                >
+                  {activeTab === "mensagem" ? (
+                    <MessageSquare className="h-4 w-4 text-blue-400 flex-shrink-0" />
+                  ) : (
+                    <File className="h-4 w-4 text-zinc-400 flex-shrink-0" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm text-white truncate font-medium">{item.title}</div>
+                    <div className="text-xs text-zinc-500 truncate">
+                      {activeTab === "mensagem" ? item.content : item.filename}
+                    </div>
+                  </div>
                 </button>
               ))}
             </div>
@@ -1279,11 +1348,21 @@ export default function Conversas() {
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
   };
 
-  const handleLibraryFile = async (file: any) => {
+  const handleLibraryFile = async (item: any) => {
     if (!selectedId) return;
+    // Mensagem de texto: cola no campo de digitação
+    if (item.type === "mensagem") {
+      setMessage(item.content || "");
+      setShowFileLibrary(false);
+      return;
+    }
+    // Arquivo (foto, vídeo, documento, gabarito): envia como mídia
+    const mediaType = item.type === "foto" ? "image"
+      : item.type === "video" ? "video"
+      : "document";
     await authFetch(`/tickets/${selectedId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ body: file.name, fromMe: true, mediaUrl: file.url, mediaType: "document" }),
+      body: JSON.stringify({ body: item.title, fromMe: true, mediaUrl: item.url, mediaType }),
     });
     queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
     queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });

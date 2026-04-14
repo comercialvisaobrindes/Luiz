@@ -15,3 +15,4 @@ export * from "./ticket-notes";
 export * from "./close-reasons";
 export * from "./ticket-files";
 export * from "./scheduled-messages";
+export * from "./database-items";

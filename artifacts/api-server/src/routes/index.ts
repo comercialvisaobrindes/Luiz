@@ -20,6 +20,7 @@ import closeReasonsRouter from "./close-reasons";
 import ticketFilesRouter from "./ticket-files";
 import searchRouter from "./search";
 import scheduledMessagesRouter from "./scheduled-messages";
+import databaseItemsRouter from "./database-items";
 import path from "path";
 import { existsSync } from "fs";
 
@@ -46,6 +47,7 @@ router.use(closeReasonsRouter);
 router.use(ticketFilesRouter);
 router.use(searchRouter);
 router.use(scheduledMessagesRouter);
+router.use(databaseItemsRouter);
 
 // Serve WhatsApp media files (downloaded inline)
 const WA_MEDIA_DIR = path.resolve("/tmp/whatsapp-media");
