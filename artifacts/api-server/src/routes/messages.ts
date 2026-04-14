@@ -57,11 +57,13 @@ router.post("/tickets/:ticketId/messages", authMiddleware, async (req, res): Pro
   }).returning();
 
   // Update ticket last message and mark as open
+  // Reset lastCustomerMessageAt so "sem resposta" badge disappears after reply
   await db.update(ticketsTable).set({
     lastMessage: body,
     status: "open",
     updatedAt: new Date(),
     unreadMessages: 0,
+    lastCustomerMessageAt: null,
   }).where(eq(ticketsTable.id, ticketId));
 
   await db.insert(activityTable).values({
@@ -148,6 +150,7 @@ router.post("/tickets/:ticketId/send-media", authMiddleware, upload.single("file
     status: "open",
     updatedAt: new Date(),
     unreadMessages: 0,
+    lastCustomerMessageAt: null,
   }).where(eq(ticketsTable.id, ticketId));
 
   await db.insert(activityTable).values({
