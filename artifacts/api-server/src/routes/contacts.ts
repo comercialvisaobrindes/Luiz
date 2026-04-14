@@ -1,7 +1,7 @@
 import { Router, IRouter } from "express";
 import { readFileSync, writeFileSync } from "node:fs";
 import { eq, ilike, or, sql, inArray, and, ne } from "drizzle-orm";
-import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable } from "@workspace/db";
+import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable, crmDealsTable } from "@workspace/db";
 import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { broadcast } from "../lib/sse";
 import { waManager } from "../lib/whatsapp-manager";
@@ -117,6 +117,9 @@ router.delete("/contacts/bulk", authMiddleware, adminMiddleware, async (req, res
     await db.delete(messagesTable).where(inArray(messagesTable.ticketId, ticketIds));
     await db.delete(ticketsTable).where(inArray(ticketsTable.id, ticketIds));
   }
+  // Null out contactId references in tables without cascade
+  await db.update(messagesTable).set({ contactId: null }).where(inArray(messagesTable.contactId, validIds));
+  await db.update(crmDealsTable).set({ contactId: null }).where(inArray(crmDealsTable.contactId, validIds));
   await db.delete(contactTagsTable).where(inArray(contactTagsTable.contactId, validIds));
   await db.delete(contactsTable).where(inArray(contactsTable.id, validIds));
   res.json({ deleted: validIds.length });
@@ -249,13 +252,18 @@ router.delete("/contacts/:id", authMiddleware, async (req, res): Promise<void> =
   // Find all tickets for this contact
   const tickets = await db.select({ id: ticketsTable.id }).from(ticketsTable).where(eq(ticketsTable.contactId, id));
 
-  // Delete messages for each ticket (messages don't always cascade at DB level in some setups)
-  for (const ticket of tickets) {
-    await db.delete(messagesTable).where(eq(messagesTable.ticketId, ticket.id));
+  // Delete messages for each ticket
+  if (tickets.length > 0) {
+    const ticketIds = tickets.map(t => t.id);
+    await db.delete(messagesTable).where(inArray(messagesTable.ticketId, ticketIds));
   }
 
   // Delete tickets (ticket_tags cascade via DB foreign key)
   await db.delete(ticketsTable).where(eq(ticketsTable.contactId, id));
+
+  // Null out contactId references in tables without cascade
+  await db.update(messagesTable).set({ contactId: null }).where(eq(messagesTable.contactId, id));
+  await db.update(crmDealsTable).set({ contactId: null }).where(eq(crmDealsTable.contactId, id));
 
   // Delete contact tags
   await db.delete(contactTagsTable).where(eq(contactTagsTable.contactId, id));
