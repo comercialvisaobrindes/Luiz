@@ -55,6 +55,7 @@ function ItemFormModal({
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(item?.title || "");
+  const [shortcut, setShortcut] = useState(item?.shortcut || "");
   const [content, setContent] = useState(item?.content || "");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -74,7 +75,7 @@ function ItemFormModal({
     try {
       if (isEdit) {
         const body: any = { title };
-        if (tab === "mensagem") body.content = content;
+        if (tab === "mensagem") { body.content = content; body.shortcut = shortcut.replace(/^\//, "").trim() || null; }
         const res = await authFetch(`/database-items/${item.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -86,7 +87,7 @@ function ItemFormModal({
           const res = await authFetch("/database-items", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: tab, title, content }),
+            body: JSON.stringify({ type: tab, title, content, shortcut: shortcut.replace(/^\//, "").trim() || null }),
           });
           if (!res.ok) { const d = await res.json(); setError(d.error || "Erro ao salvar"); return; }
         } else {
@@ -139,6 +140,25 @@ function ItemFormModal({
               onChange={e => { setError(""); setTitle(e.target.value); }}
             />
           </div>
+
+          {/* Atalho (apenas para mensagens) */}
+          {tab === "mensagem" && (
+            <div>
+              <label className="text-xs text-zinc-400 font-medium block mb-1.5">
+                Atalho <span className="text-zinc-600">(opcional — use /atalho no chat)</span>
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-sm font-mono">/</span>
+                <input
+                  className="w-full bg-[#111214] border border-white/5 rounded-xl pl-7 pr-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors font-mono"
+                  placeholder="ex: boas-vindas"
+                  value={shortcut}
+                  onChange={e => setShortcut(e.target.value.replace(/^\//, "").replace(/\s/g, "-").toLowerCase())}
+                />
+              </div>
+              <p className="text-[11px] text-zinc-600 mt-1">Somente letras, números e hífens. Sem espaços.</p>
+            </div>
+          )}
 
           {/* Mensagem: textarea + variáveis */}
           {tab === "mensagem" && (
@@ -501,6 +521,9 @@ export default function DatabasePage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-semibold text-white truncate">{item.title}</p>
+                          {item.shortcut && (
+                            <span className="text-[10px] bg-zinc-800 text-zinc-300 font-mono px-1.5 py-0.5 rounded-md flex-shrink-0">/{item.shortcut}</span>
+                          )}
                           {VARIABLES.some((v: string) => item.content?.includes(v)) && (
                             <span className="text-[10px] bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20 px-1.5 py-0.5 rounded-md flex-shrink-0">vars</span>
                           )}

@@ -36,7 +36,7 @@ router.post(
   adminMiddleware,
   upload.single("file"),
   async (req, res): Promise<void> => {
-    const { type, title, content } = req.body;
+    const { type, title, content, shortcut } = req.body;
     if (!type || !title) {
       res.status(400).json({ error: "type e title são obrigatórios" });
       return;
@@ -47,6 +47,7 @@ router.post(
       const [row] = await db.insert(databaseItemsTable).values({
         type,
         title,
+        shortcut: shortcut || null,
         content,
         uploadedBy: (req as any).userId || null,
       }).returning();
@@ -92,10 +93,11 @@ router.patch(
   adminMiddleware,
   async (req, res): Promise<void> => {
     const id = parseInt(req.params.id, 10);
-    const { title, content } = req.body;
+    const { title, content, shortcut } = req.body;
     const updates: Record<string, unknown> = {};
     if (title) updates.title = title;
     if (content !== undefined) updates.content = content;
+    if (shortcut !== undefined) updates.shortcut = shortcut || null;
     const [row] = await db.update(databaseItemsTable).set(updates).where(eq(databaseItemsTable.id, id)).returning();
     if (!row) { res.status(404).json({ error: "Item não encontrado" }); return; }
     res.json(row);

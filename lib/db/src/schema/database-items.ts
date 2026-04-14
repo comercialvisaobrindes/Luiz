@@ -7,6 +7,7 @@ export const databaseItemsTable = pgTable("database_items", {
   id: serial("id").primaryKey(),
   type: text("type").notNull(), // mensagem | foto | video | documento | gabarito
   title: text("title").notNull(),
+  shortcut: text("shortcut"),                  // atalho para mensagens (ex: "ola")
   content: text("content"),                    // somente para mensagens
   filename: text("filename"),                  // nome original do arquivo
   storedFilename: text("stored_filename"),      // nome gerado no disco
