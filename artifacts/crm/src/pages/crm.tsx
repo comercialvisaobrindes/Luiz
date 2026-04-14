@@ -421,9 +421,7 @@ export default function Crm() {
                   ))}
                 </div>
 
-                <button onClick={() => setAddingToCol(col.id)} className="flex items-center gap-1.5 px-3 py-2.5 text-xs text-zinc-500 hover:text-[#22c55e] border-t border-white/5 transition-colors w-full">
-                  <Plus className="h-3.5 w-3.5" /> Adicionar negócio
-                </button>
+
               </div>
             );
           })}
