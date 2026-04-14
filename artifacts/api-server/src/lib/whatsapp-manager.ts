@@ -162,6 +162,26 @@ class WhatsappManager extends EventEmitter {
       }
     });
 
+    // ── Contact sync — WhatsApp sends contact names when session connects ─────
+    // contacts.upsert fires with the phone's full contact list (includes `notify` = display name)
+    sock.ev.on("contacts.upsert", async (contacts: any[]) => {
+      if (!Array.isArray(contacts) || contacts.length === 0) return;
+      console.log(`[WA] ${connectionId} contacts.upsert count=${contacts.length}`);
+      for (const waContact of contacts) {
+        const name: string | undefined = waContact.notify || waContact.name || waContact.verifiedName;
+        if (!name) continue;
+        const jidRaw: string = waContact.id || "";
+        // Only individual contacts (not groups, not broadcast)
+        if (!jidRaw || jidRaw.endsWith("@g.us") || jidRaw.endsWith("@broadcast")) continue;
+        const number = jidRaw.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
+        if (!number) continue;
+        // Update contact in DB only if name is currently just the phone number
+        await db.update(contactsTable)
+          .set({ name })
+          .where(and(eq(contactsTable.number, number), eq(contactsTable.name, number)));
+      }
+    });
+
     // ── Incoming messages ─────────────────────────────────────────────────────
     // Non-async outer handler: each msg is enqueued so they're processed
     // sequentially per connection — prevents race conditions on concurrent events
@@ -305,8 +325,10 @@ class WhatsappManager extends EventEmitter {
           if (!contact) {
             [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, contactIdentifier));
             if (!contact) throw new Error(`Contact not found after upsert for ${contactIdentifier}`);
-            // Update group name if WhatsApp provides an updated name
-            if (isGroupMsg && capturedMsg.pushName && contact.name !== capturedMsg.pushName) {
+            // Update name if WhatsApp provides one AND the contact still has no real name
+            // (i.e. name equals the raw phone number — the default when pushName was missing)
+            const hasRealName = contact.name && contact.name !== contactIdentifier;
+            if (capturedMsg.pushName && (!hasRealName || (isGroupMsg && contact.name !== capturedMsg.pushName))) {
               await db.update(contactsTable).set({ name: capturedMsg.pushName }).where(eq(contactsTable.id, contact.id));
               contact = { ...contact, name: capturedMsg.pushName };
             }

@@ -10,7 +10,7 @@ import {
   CheckCheck, Clock, Inbox, XCircle, UserCheck, Bot, UsersRound, Tag, Check,
   ExternalLink, Trash2, Mic, MicOff, SearchCode, Briefcase, AlertTriangle,
   File, Image, Volume2, Video, Download, UserPlus, Users, Eye,
-  CalendarClock, History, AlertCircle, Globe, Captions,
+  CalendarClock, History, AlertCircle, Globe, Captions, Pencil,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
@@ -874,10 +874,28 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
   const [tagIds, setTagIds] = useState<number[]>(ticket?.tagIds || []);
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [showApptForm, setShowApptForm] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [savingName, setSavingName] = useState(false);
   const { data: tagsData } = useListTags();
   const allTags = (tagsData as any) || [];
   const name = contact?.name || contact?.number || "";
   const [, navigate] = useLocation();
+
+  const handleSaveName = async () => {
+    if (!nameInput.trim() || !contact?.id) return;
+    setSavingName(true);
+    const res = await authFetch(`/contacts/${contact.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name: nameInput.trim() }),
+    });
+    if (res.ok) {
+      contact.name = nameInput.trim();
+      onTagsChanged?.();
+    }
+    setSavingName(false);
+    setEditingName(false);
+  };
 
   // Notes
   const [notes, setNotes] = useState<any[]>([]);
@@ -970,7 +988,31 @@ function InfoPanel({ ticket, onClose, onTagsChanged }: { ticket: any; onClose: (
                   <ExternalLink className="h-3.5 w-3.5" />
                 </button>
               )}
-              <div className="text-sm font-semibold text-white mt-2">{name}</div>
+              {editingName ? (
+                <div className="mt-2 flex items-center gap-1 w-full px-2">
+                  <input
+                    autoFocus
+                    value={nameInput}
+                    onChange={e => setNameInput(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter") handleSaveName(); if (e.key === "Escape") setEditingName(false); }}
+                    className="flex-1 bg-[#0d0f10] border border-[#22c55e]/40 rounded-lg px-2 py-1 text-sm text-white text-center outline-none"
+                    placeholder="Nome do contato"
+                  />
+                  <button onClick={handleSaveName} disabled={savingName} className="text-[#22c55e] hover:opacity-70 text-xs font-bold">✓</button>
+                  <button onClick={() => setEditingName(false)} className="text-zinc-500 hover:opacity-70 text-xs">✕</button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 mt-2">
+                  <div className="text-sm font-semibold text-white">{name}</div>
+                  <button
+                    onClick={() => { setNameInput(name); setEditingName(true); }}
+                    className="text-zinc-600 hover:text-[#22c55e] transition-colors"
+                    title="Editar nome"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
               <div className="text-xs text-zinc-500 mt-0.5">{ticket?.channel === "whatsapp" ? "WhatsApp" : ticket?.channel}</div>
               {ticket?.queue && <div className="mt-1.5 text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: (ticket.queue.color || "#22c55e") + "20", color: ticket.queue.color || "#22c55e" }}>{ticket.queue.name}</div>}
             </div>
