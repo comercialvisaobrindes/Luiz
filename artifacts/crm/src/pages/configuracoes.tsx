@@ -3,7 +3,7 @@ import {
   Settings, Globe, Wifi, Users, Inbox,
   ToggleLeft, ToggleRight, Save, Check, Upload, Image,
   Plus, Pencil, Trash2, X, Eye, EyeOff, Search,
-  Clock, Bot, MessageSquare, Moon,
+  Clock, Bot, MessageSquare, Moon, UsersRound,
 } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 import {
@@ -25,6 +25,7 @@ const SECTIONS = [
   { id: "ia",       label: "Inteligência Artificial", icon: Bot },
   { id: "usuarios", label: "Usuários",        icon: Users },
   { id: "setores",  label: "Setores / Filas", icon: Inbox },
+  { id: "grupos",   label: "Grupos",          icon: UsersRound },
 ];
 
 const QUEUE_COLORS = ["#128c7e", "#22c55e", "#3b82f6", "#a855f7", "#f59e0b", "#ef4444", "#06b6d4", "#ec4899"];
@@ -706,6 +707,109 @@ function SetoresSection() {
   );
 }
 
+// ─── Grupos ───────────────────────────────────────────────────────────────────
+function GruposSection() {
+  const [groups, setGroups] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toggling, setToggling] = useState<number | null>(null);
+
+  const loadGroups = async () => {
+    setLoading(true);
+    const res = await authFetch("/contacts/groups");
+    if (res.ok) setGroups(await res.json());
+    setLoading(false);
+  };
+
+  useEffect(() => { loadGroups(); }, []);
+
+  const toggle = async (group: any) => {
+    setToggling(group.id);
+    const res = await authFetch(`/contacts/${group.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isBlocked: !group.isBlocked }),
+    });
+    if (res.ok) {
+      setGroups(prev => prev.map(g => g.id === group.id ? { ...g, isBlocked: !g.isBlocked } : g));
+    }
+    setToggling(null);
+  };
+
+  return (
+    <div className="max-w-xl space-y-6">
+      <div>
+        <h2 className="text-base font-bold text-white">Filtro de Grupos</h2>
+        <p className="text-sm text-zinc-500 mt-1">
+          Grupos desativados não geram conversas nem notificações. Ative apenas os grupos que deseja monitorar.
+        </p>
+      </div>
+
+      <div className="bg-[#1a1c1e] rounded-xl border border-white/5 overflow-hidden">
+        {loading ? (
+          <div className="p-8 flex items-center justify-center">
+            <div className="h-5 w-5 border-2 border-[#22c55e]/30 border-t-[#22c55e] rounded-full animate-spin" />
+          </div>
+        ) : groups.length === 0 ? (
+          <div className="p-8 text-center">
+            <UsersRound className="h-8 w-8 text-zinc-700 mx-auto mb-3" />
+            <p className="text-sm text-zinc-500">Nenhum grupo detectado ainda.</p>
+            <p className="text-xs text-zinc-600 mt-1">Grupos aparecem aqui quando uma mensagem é recebida.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/5">
+            {groups.map(group => (
+              <div key={group.id} className="flex items-center justify-between px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-8 w-8 rounded-full bg-[#22c55e]/10 flex items-center justify-center flex-shrink-0">
+                    <UsersRound className="h-3.5 w-3.5 text-[#22c55e]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm text-white truncate">{group.name}</p>
+                    <p className="text-xs text-zinc-600 truncate font-mono">{group.number}</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => toggle(group)}
+                  disabled={toggling === group.id}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex-shrink-0 ml-4",
+                    !group.isBlocked
+                      ? "bg-[#22c55e]/20 text-[#22c55e] hover:bg-[#22c55e]/30"
+                      : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
+                  )}
+                >
+                  {toggling === group.id ? (
+                    <div className="h-3.5 w-3.5 border border-current/30 border-t-current rounded-full animate-spin" />
+                  ) : !group.isBlocked ? (
+                    <ToggleRight className="h-4 w-4" />
+                  ) : (
+                    <ToggleLeft className="h-4 w-4" />
+                  )}
+                  {!group.isBlocked ? "Ativo" : "Inativo"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-4 flex gap-3">
+        <div className="text-[#22c55e] mt-0.5 flex-shrink-0">
+          <MessageSquare className="h-4 w-4" />
+        </div>
+        <div>
+          <p className="text-xs font-medium text-zinc-300">Como funciona</p>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Quando um grupo está <span className="text-[#22c55e]">Ativo</span>, suas mensagens criam e atualizam conversas normalmente.
+            Quando está <span className="text-zinc-300">Inativo</span>, as mensagens são ignoradas e nenhuma conversa é criada ou atualizada.
+            A configuração "Ignorar todos os grupos" em Geral tem prioridade sobre este filtro.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function Configuracoes() {
   const [section, setSection] = useState("geral");
@@ -738,6 +842,7 @@ export default function Configuracoes() {
         {section === "ia"         && <IASection />}
         {section === "usuarios"   && <UsuariosSection />}
         {section === "setores"    && <SetoresSection />}
+        {section === "grupos"     && <GruposSection />}
       </div>
 
       <style>{`

@@ -211,11 +211,20 @@ class WhatsappManager extends EventEmitter {
         if (jid.endsWith("@lid") && capturedMsg.key?.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe lid jid (linked device receipt)`); return; }
 
         const isGroupMsg = jid.endsWith("@g.us");
-        // Check settings: skip group messages if ignoreGroups is enabled
+        // Check settings and per-group filter
         if (isGroupMsg) {
           const [settings] = await db.select({ ignoreGroups: settingsTable.ignoreGroups }).from(settingsTable).limit(1);
           if (settings?.ignoreGroups) {
             console.log(`[WA] ${connectionId} skip: group message ignored (ignoreGroups=true)`);
+            return;
+          }
+          // Per-group filter: check if this specific group is blocked
+          const [groupContact] = await db.select({ isBlocked: contactsTable.isBlocked })
+            .from(contactsTable)
+            .where(eq(contactsTable.number, jid))
+            .limit(1);
+          if (groupContact?.isBlocked) {
+            console.log(`[WA] ${connectionId} skip: group ${jid} is blocked (per-group filter)`);
             return;
           }
         }

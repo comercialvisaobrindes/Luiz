@@ -107,6 +107,20 @@ router.post("/contacts", authMiddleware, async (req, res): Promise<void> => {
   res.status(201).json(result);
 });
 
+// List all group contacts — used by the Groups settings panel
+router.get("/contacts/groups", authMiddleware, async (req, res): Promise<void> => {
+  const groups = await db.select({
+    id: contactsTable.id,
+    name: contactsTable.name,
+    number: contactsTable.number,
+    isBlocked: contactsTable.isBlocked,
+  })
+    .from(contactsTable)
+    .where(eq(contactsTable.isGroup, true))
+    .orderBy(contactsTable.name);
+  res.json(groups);
+});
+
 // Bulk delete contacts — admin only (must be before /:id to avoid "bulk" matching as an id)
 router.delete("/contacts/bulk", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
   const { ids } = req.body as { ids: number[] };
