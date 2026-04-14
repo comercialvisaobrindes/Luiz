@@ -21,6 +21,7 @@ export const settingsTable = pgTable("settings", {
   hoursCloseTickets: real("hours_close_tickets").notNull().default(24),
   ignoreGroups: boolean("ignore_groups").notNull().default(false),
   // Business hours
+  businessHoursEnabled: boolean("business_hours_enabled").notNull().default(false),
   businessHours: jsonb("business_hours"),
   absenceMessage: text("absence_message"),
 });

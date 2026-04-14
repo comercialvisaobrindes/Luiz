@@ -194,15 +194,17 @@ function GeralSection() {
 function ExpedienteSection() {
   const { data: settings, refetch } = useGetSettings();
   const s = settings as any || {};
+  const [businessHoursEnabled, setBusinessHoursEnabled] = useState(false);
   const [hours, setHours] = useState<BusinessHours>(DEFAULT_BH);
   const [absenceMessage, setAbsenceMessage] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (s.businessHoursEnabled !== undefined) setBusinessHoursEnabled(!!s.businessHoursEnabled);
     if (s.businessHours) setHours({ ...DEFAULT_BH, ...s.businessHours });
     if (s.absenceMessage !== undefined) setAbsenceMessage(s.absenceMessage || "");
-  }, [s.businessHours, s.absenceMessage]);
+  }, [s.businessHoursEnabled, s.businessHours, s.absenceMessage]);
 
   const setDay = (day: string, field: keyof DayHours, value: any) => {
     setHours(h => ({ ...h, [day]: { ...h[day], [field]: value } }));
@@ -214,7 +216,7 @@ function ExpedienteSection() {
       const res = await authFetch("/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ businessHours: hours, absenceMessage }),
+        body: JSON.stringify({ businessHoursEnabled, businessHours: hours, absenceMessage }),
       });
       if (res.ok) { await refetch(); setSaved(true); setTimeout(() => setSaved(false), 2500); }
     } finally { setSaving(false); }
@@ -224,56 +226,87 @@ function ExpedienteSection() {
     <div className="max-w-xl space-y-6">
       <h2 className="text-base font-bold text-white">Expediente e Horários</h2>
 
-      <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-5 space-y-1">
-        <h3 className="text-sm font-semibold text-zinc-300 mb-3">Horário de Funcionamento</h3>
-        {DAYS.map(day => {
-          const dh = hours[day.id] || DEFAULT_BH[day.id];
-          return (
-            <div key={day.id} className="flex items-center gap-3 py-2.5 border-b border-white/5 last:border-0">
-              <button
-                onClick={() => setDay(day.id, "enabled", !dh.enabled)}
-                className={cn("h-5 w-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors", dh.enabled ? "border-[#22c55e] bg-[#22c55e]" : "border-zinc-600 bg-transparent")}
-              >
-                {dh.enabled && <Check className="h-3 w-3 text-black" />}
-              </button>
-              <span className={cn("text-sm w-20 flex-shrink-0", dh.enabled ? "text-white" : "text-zinc-600")}>{day.label}</span>
-              {dh.enabled ? (
-                <div className="flex items-center gap-2 flex-1">
-                  <input
-                    type="time"
-                    value={dh.open}
-                    onChange={e => setDay(day.id, "open", e.target.value)}
-                    className="bg-[#111214] border border-white/5 rounded-lg px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors"
-                  />
-                  <span className="text-zinc-600 text-sm">até</span>
-                  <input
-                    type="time"
-                    value={dh.close}
-                    onChange={e => setDay(day.id, "close", e.target.value)}
-                    className="bg-[#111214] border border-white/5 rounded-lg px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors"
-                  />
-                </div>
-              ) : (
-                <span className="text-xs text-zinc-600 flex-1">Fechado</span>
-              )}
-            </div>
-          );
-        })}
+      {/* Enable / disable toggle */}
+      <div className={cn(
+        "bg-[#1a1c1e] rounded-xl border p-4 flex items-center justify-between transition-colors",
+        businessHoursEnabled ? "border-[#22c55e]/30" : "border-white/5"
+      )}>
+        <div>
+          <p className="text-sm font-semibold text-white">Controle de Expediente</p>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            {businessHoursEnabled
+              ? "Ativo — mensagem de ausência será enviada fora do horário"
+              : "Inativo — mensagens são recebidas a qualquer hora sem restrição"}
+          </p>
+        </div>
+        <button
+          onClick={() => setBusinessHoursEnabled(v => !v)}
+          className={cn("flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors flex-shrink-0 ml-4",
+            businessHoursEnabled
+              ? "bg-[#22c55e]/20 text-[#22c55e] hover:bg-[#22c55e]/30"
+              : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
+          )}
+        >
+          {businessHoursEnabled ? <ToggleRight className="h-5 w-5" /> : <ToggleLeft className="h-5 w-5" />}
+          {businessHoursEnabled ? "Ativado" : "Desativado"}
+        </button>
       </div>
 
-      <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <Moon className="h-4 w-4 text-zinc-400" />
-          <h3 className="text-sm font-semibold text-zinc-300">Mensagem de Ausência</h3>
+      <div className={cn("space-y-6 transition-opacity", !businessHoursEnabled && "opacity-40 pointer-events-none")}>
+        <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-5 space-y-1">
+          <h3 className="text-sm font-semibold text-zinc-300 mb-3">Horário de Funcionamento</h3>
+          {DAYS.map(day => {
+            const dh = hours[day.id] || DEFAULT_BH[day.id];
+            return (
+              <div key={day.id} className="flex items-center gap-3 py-2.5 border-b border-white/5 last:border-0">
+                <button
+                  onClick={() => setDay(day.id, "enabled", !dh.enabled)}
+                  className={cn("h-5 w-5 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors", dh.enabled ? "border-[#22c55e] bg-[#22c55e]" : "border-zinc-600 bg-transparent")}
+                >
+                  {dh.enabled && <Check className="h-3 w-3 text-black" />}
+                </button>
+                <span className={cn("text-sm w-20 flex-shrink-0", dh.enabled ? "text-white" : "text-zinc-600")}>{day.label}</span>
+                {dh.enabled ? (
+                  <div className="flex items-center gap-2 flex-1">
+                    <input
+                      type="time"
+                      value={dh.open}
+                      onChange={e => setDay(day.id, "open", e.target.value)}
+                      className="bg-[#111214] border border-white/5 rounded-lg px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors"
+                    />
+                    <span className="text-zinc-600 text-sm">até</span>
+                    <input
+                      type="time"
+                      value={dh.close}
+                      onChange={e => setDay(day.id, "close", e.target.value)}
+                      className="bg-[#111214] border border-white/5 rounded-lg px-3 py-1.5 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/40 transition-colors"
+                    />
+                  </div>
+                ) : (
+                  <span className="text-xs text-zinc-600 flex-1">Fechado</span>
+                )}
+              </div>
+            );
+          })}
         </div>
-        <p className="text-xs text-zinc-500">Enviada automaticamente fora do horário de funcionamento.</p>
-        <textarea
-          rows={4}
-          className="w-full bg-[#111214] border border-white/5 rounded-xl px-4 py-3 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors resize-none"
-          placeholder="Olá! No momento estamos fora do horário de atendimento. Retornaremos em breve!"
-          value={absenceMessage}
-          onChange={e => setAbsenceMessage(e.target.value)}
-        />
+
+        <div className="bg-[#1a1c1e] rounded-xl border border-white/5 p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <Moon className="h-4 w-4 text-zinc-400" />
+            <h3 className="text-sm font-semibold text-zinc-300">Mensagem de Ausência</h3>
+          </div>
+          <p className="text-xs text-zinc-500">
+            Enviada automaticamente quando um cliente escreve fora do horário de funcionamento.
+            Para evitar spam, é enviada no máximo uma vez a cada 30 minutos por conversa.
+          </p>
+          <textarea
+            rows={4}
+            className="w-full bg-[#111214] border border-white/5 rounded-xl px-4 py-3 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors resize-none"
+            placeholder="Olá! No momento estamos fora do horário de atendimento. Retornaremos em breve!"
+            value={absenceMessage}
+            onChange={e => setAbsenceMessage(e.target.value)}
+          />
+        </div>
       </div>
 
       <SaveBtn saved={saved} pending={saving} onClick={handleSave} />

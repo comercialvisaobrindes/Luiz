@@ -36,7 +36,49 @@ async function convertToOggOpus(inputBuffer: Buffer, inputExt = "webm"): Promise
 
 import { fileURLToPath } from "node:url";
 import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable, usersTable } from "@workspace/db";
-import { eq, and, isNull, or, asc } from "drizzle-orm";
+import { eq, and, isNull, or, asc, desc } from "drizzle-orm";
+
+// ─── Business Hours helpers ────────────────────────────────────────────────────
+
+const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+
+/**
+ * Returns true if the current time (in `timezone`) is within the configured business hours.
+ */
+function isWithinBusinessHours(
+  businessHours: Record<string, { enabled: boolean; open: string; close: string }>,
+  timezone: string,
+): boolean {
+  try {
+    const now = new Date();
+    // Get current time in the target timezone
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    const parts = formatter.formatToParts(now);
+    const weekdayShort = parts.find(p => p.type === "weekday")?.value?.toLowerCase().slice(0, 3); // "mon", "tue"...
+    const hourStr   = parts.find(p => p.type === "hour")?.value   || "0";
+    const minuteStr = parts.find(p => p.type === "minute")?.value || "0";
+
+    const dayKey = weekdayShort as string;
+    const dayConfig = businessHours[dayKey];
+    if (!dayConfig?.enabled) return false; // day not in schedule = closed
+
+    const currentMinutes = parseInt(hourStr) * 60 + parseInt(minuteStr);
+    const [openH, openM]   = dayConfig.open.split(":").map(Number);
+    const [closeH, closeM] = dayConfig.close.split(":").map(Number);
+    const openMinutes  = openH  * 60 + openM;
+    const closeMinutes = closeH * 60 + closeM;
+
+    return currentMinutes >= openMinutes && currentMinutes < closeMinutes;
+  } catch {
+    return true; // on any error, assume within hours (fail safe)
+  }
+}
 import { broadcast } from "./sse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -595,6 +637,72 @@ class WhatsappManager extends EventEmitter {
           broadcast("ticket_message", { ticketId: ticket!.id, body: finalBody, fromMe: isSentByMe, contactName: contact.name });
           if (isNewTicket && !isSentByMe) {
             broadcast("ticket_new", { ticketId: ticket!.id, contactName: contact.name });
+          }
+
+          // ── Business hours: send absence message if outside schedule ──────
+          if (!isSentByMe && !isGroupMsg) {
+            try {
+              const [cfg] = await db.select({
+                businessHoursEnabled: settingsTable.businessHoursEnabled,
+                businessHours: settingsTable.businessHours,
+                absenceMessage: settingsTable.absenceMessage,
+                timezone: settingsTable.timezone,
+              }).from(settingsTable).limit(1);
+
+              if (
+                cfg?.businessHoursEnabled &&
+                cfg?.absenceMessage?.trim() &&
+                cfg?.businessHours
+              ) {
+                const bh = cfg.businessHours as Record<string, { enabled: boolean; open: string; close: string }>;
+                const withinHours = isWithinBusinessHours(bh, cfg.timezone || "America/Sao_Paulo");
+
+                if (!withinHours) {
+                  // Anti-spam: only send absence if no absence was sent in last 30min for this ticket
+                  const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
+                  const [recentAbsence] = await db.select({ id: messagesTable.id })
+                    .from(messagesTable)
+                    .where(and(
+                      eq(messagesTable.ticketId, ticket!.id),
+                      eq(messagesTable.fromMe, true),
+                      eq(messagesTable.body, cfg.absenceMessage),
+                    ))
+                    .orderBy(desc(messagesTable.createdAt))
+                    .limit(1);
+
+                  const wasRecentlySent = recentAbsence &&
+                    new Date((recentAbsence as any).createdAt || 0) > thirtyMinAgo;
+
+                  if (!wasRecentlySent) {
+                    const absenceText = cfg.absenceMessage;
+                    const session = this.sessions.get(connectionId);
+                    setTimeout(async () => {
+                      try {
+                        await db.insert(messagesTable).values({
+                          ticketId: ticket!.id,
+                          body: absenceText,
+                          fromMe: true,
+                          mediaType: "chat",
+                          read: true,
+                        });
+                        await db.update(ticketsTable)
+                          .set({ lastMessage: absenceText })
+                          .where(eq(ticketsTable.id, ticket!.id));
+                        if (session) {
+                          await session.sock.sendMessage(jid, { text: absenceText });
+                        }
+                        broadcast("ticket_message", { ticketId: ticket!.id, body: absenceText, fromMe: true });
+                        console.log(`[BusinessHours] Absence message sent to ticket ${ticket!.id}`);
+                      } catch (e) {
+                        console.error("[BusinessHours] Error sending absence message:", (e as Error)?.message);
+                      }
+                    }, 1200);
+                  }
+                }
+              }
+            } catch (e) {
+              console.error("[BusinessHours] Error checking business hours:", (e as Error)?.message);
+            }
           }
 
           // ── Chatbot auto-response — only for individual incoming messages ──

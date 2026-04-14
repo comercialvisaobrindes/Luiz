@@ -20,7 +20,7 @@ router.patch("/settings", authMiddleware, adminMiddleware, async (req, res): Pro
     maxUsers, maxConnections,
     chatbotEnabled, aiModel, openAiKey, geminiKey, aiPrompt,
     hoursCloseTickets, ignoreGroups,
-    businessHours, absenceMessage,
+    businessHoursEnabled, businessHours, absenceMessage,
   } = req.body;
 
   let [settings] = await db.select().from(settingsTable);
@@ -42,9 +42,10 @@ router.patch("/settings", authMiddleware, adminMiddleware, async (req, res): Pro
   if (geminiKey       !== undefined) updates.geminiKey       = geminiKey;
   if (aiPrompt        !== undefined) updates.aiPrompt        = aiPrompt;
   if (hoursCloseTickets !== undefined) updates.hoursCloseTickets = hoursCloseTickets;
-  if (ignoreGroups    !== undefined) updates.ignoreGroups    = ignoreGroups;
-  if (businessHours   !== undefined) updates.businessHours   = businessHours;
-  if (absenceMessage  !== undefined) updates.absenceMessage  = absenceMessage;
+  if (ignoreGroups        !== undefined) updates.ignoreGroups        = ignoreGroups;
+  if (businessHoursEnabled !== undefined) updates.businessHoursEnabled = businessHoursEnabled;
+  if (businessHours       !== undefined) updates.businessHours        = businessHours;
+  if (absenceMessage      !== undefined) updates.absenceMessage       = absenceMessage;
 
   if (Object.keys(updates).length === 0) {
     res.json(settings);
