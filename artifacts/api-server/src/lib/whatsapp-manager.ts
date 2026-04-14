@@ -1,6 +1,39 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import os from "node:os";
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * Convert any audio buffer to OGG Opus format using ffmpeg.
+ * WhatsApp requires OGG Opus for PTT (voice note) messages.
+ * Chrome records in audio/webm — this ensures proper conversion.
+ */
+async function convertToOggOpus(inputBuffer: Buffer, inputExt = "webm"): Promise<Buffer> {
+  const tmpIn = path.join(os.tmpdir(), `wa_audio_in_${Date.now()}_${Math.random().toString(36).slice(2)}.${inputExt}`);
+  const tmpOut = path.join(os.tmpdir(), `wa_audio_out_${Date.now()}_${Math.random().toString(36).slice(2)}.ogg`);
+  try {
+    writeFileSync(tmpIn, inputBuffer);
+    await execFileAsync("ffmpeg", [
+      "-y",           // overwrite output
+      "-i", tmpIn,    // input file
+      "-c:a", "libopus",  // Opus codec (required for WhatsApp PTT)
+      "-b:a", "64k",  // 64kbps bitrate
+      "-vbr", "on",
+      "-ar", "48000", // 48kHz sample rate (Opus standard)
+      "-ac", "1",     // mono
+      tmpOut,
+    ]);
+    return readFileSync(tmpOut);
+  } finally {
+    try { unlinkSync(tmpIn); } catch {}
+    try { unlinkSync(tmpOut); } catch {}
+  }
+}
+
 import { fileURLToPath } from "node:url";
 import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable, usersTable } from "@workspace/db";
 import { eq, and, isNull, or, asc } from "drizzle-orm";
@@ -689,7 +722,23 @@ class WhatsappManager extends EventEmitter {
     if (mimeType.startsWith("image/")) {
       content = { image: buffer, caption: caption || "", mimetype: mimeType };
     } else if (mimeType.startsWith("audio/")) {
-      content = { audio: buffer, mimetype: mimeType, ptt: mimeType.includes("ogg") };
+      // WhatsApp PTT (voice note) requires OGG Opus container.
+      // Browsers (Chrome) record in audio/webm — convert to proper OGG Opus via ffmpeg.
+      let audioBuffer = buffer;
+      let audioMime = "audio/ogg; codecs=opus";
+      try {
+        // Determine input extension for ffmpeg
+        let inExt = "webm";
+        if (mimeType.includes("ogg")) inExt = "ogg";
+        else if (mimeType.includes("mp4") || mimeType.includes("m4a")) inExt = "m4a";
+        else if (mimeType.includes("mpeg") || mimeType.includes("mp3")) inExt = "mp3";
+        audioBuffer = await convertToOggOpus(buffer, inExt);
+      } catch (convErr: any) {
+        // Fallback: send original buffer (may not play as voice note on all devices)
+        console.warn("[WA] Audio conversion failed, sending original:", convErr?.message);
+        audioMime = mimeType;
+      }
+      content = { audio: audioBuffer, mimetype: audioMime, ptt: true };
     } else if (mimeType.startsWith("video/")) {
       content = { video: buffer, caption: caption || "", mimetype: mimeType };
     } else {

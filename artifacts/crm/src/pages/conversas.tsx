@@ -1345,27 +1345,42 @@ export default function Conversas() {
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
+      // Pick the best supported format (Firefox supports ogg, Chrome uses webm)
+      const preferredTypes = [
+        "audio/ogg;codecs=opus",
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/ogg",
+      ];
+      const mimeType = preferredTypes.find(t => MediaRecorder.isTypeSupported(t)) || "";
+      const mr = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const actualMime = mr.mimeType || "audio/webm";
       audioChunksRef.current = [];
-      mr.ondataavailable = e => audioChunksRef.current.push(e.data);
+      mr.ondataavailable = e => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
       mr.onstop = async () => {
-        const blob = new Blob(audioChunksRef.current, { type: "audio/ogg; codecs=opus" });
         stream.getTracks().forEach(t => t.stop());
+        if (audioChunksRef.current.length === 0) return;
+        const blob = new Blob(audioChunksRef.current, { type: actualMime });
         setAudioBlob(blob);
-        // Auto-send audio
+        // Determine file extension from actual mime type
+        const ext = actualMime.includes("ogg") ? "ogg" : "webm";
         if (selectedId) {
           const fd = new FormData();
-          fd.append("file", blob, "audio.ogg");
-          await fetch(`/api/tickets/${selectedId}/send-media`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${TOKEN()}` },
-            body: fd,
-          });
-          queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
-          queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+          fd.append("file", blob, `audio.${ext}`);
+          try {
+            await fetch(`/api/tickets/${selectedId}/send-media`, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${TOKEN()}` },
+              body: fd,
+            });
+            queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedId) });
+            queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+          } catch (err) {
+            console.error("[Audio] Failed to send:", err);
+          }
         }
       };
-      mr.start();
+      mr.start(250); // collect data in 250ms chunks for better reliability
       mediaRecorderRef.current = mr;
       setIsRecording(true);
     } catch { alert("Permissão de microfone negada."); }
