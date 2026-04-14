@@ -775,23 +775,32 @@ class WhatsappManager extends EventEmitter {
   }
 
   /**
-   * Fetch all WhatsApp groups the connected number participates in.
-   * Returns a list of { jid, name, participantCount } from the first active session found.
+   * Fetch all WhatsApp groups across ALL connected sessions.
+   * Returns a list of { jid, name, participantCount, connectionId } deduplicated by jid
+   * (same group can appear in multiple sessions if both numbers are in the same group).
    */
-  async fetchAllGroups(): Promise<Array<{ jid: string; name: string; participantCount: number }>> {
-    for (const [, session] of this.sessions) {
+  async fetchAllGroups(): Promise<Array<{ jid: string; name: string; participantCount: number; connectionId: number }>> {
+    const seen = new Map<string, { jid: string; name: string; participantCount: number; connectionId: number }>();
+
+    for (const [connectionId, session] of this.sessions) {
       try {
         const groups = await session.sock.groupFetchAllParticipating();
-        return Object.values(groups).map((g: any) => ({
-          jid: g.id,
-          name: g.subject || g.id,
-          participantCount: Array.isArray(g.participants) ? g.participants.length : 0,
-        }));
+        for (const g of Object.values(groups) as any[]) {
+          if (!seen.has(g.id)) {
+            seen.set(g.id, {
+              jid: g.id,
+              name: g.subject || g.id,
+              participantCount: Array.isArray(g.participants) ? g.participants.length : 0,
+              connectionId,
+            });
+          }
+        }
       } catch (e) {
-        console.error("[WA] fetchAllGroups error:", e);
+        console.error(`[WA] fetchAllGroups error for session ${connectionId}:`, e);
       }
     }
-    return [];
+
+    return Array.from(seen.values());
   }
 
   async restoreAllSessions(): Promise<void> {

@@ -57,10 +57,18 @@ router.delete("/whatsapp/:id", authMiddleware, async (req, res): Promise<void> =
  * Groups not yet in DB appear with isBlocked=false by default.
  */
 router.get("/whatsapp/groups", authMiddleware, async (_req, res): Promise<void> => {
-  // 1. Fetch live groups from Baileys
+  // 1. Fetch live groups from Baileys (all sessions)
   const liveGroups = await waManager.fetchAllGroups();
 
-  // 2. Fetch known groups from DB
+  // 2. Fetch connection names from DB so we can label each group
+  const connections = await db.select({
+    id: whatsappConnectionsTable.id,
+    name: whatsappConnectionsTable.name,
+    phoneNumber: whatsappConnectionsTable.phoneNumber,
+  }).from(whatsappConnectionsTable);
+  const connById = new Map(connections.map(c => [c.id, c]));
+
+  // 3. Fetch known groups from DB (for blocked status)
   const dbGroups = await db.select({
     id: contactsTable.id,
     number: contactsTable.number,
@@ -72,21 +80,27 @@ router.get("/whatsapp/groups", authMiddleware, async (_req, res): Promise<void> 
 
   const dbByJid = new Map(dbGroups.map(g => [g.number, g]));
 
-  // 3. Merge: use live data for group info, DB for blocked status
+  // 4. Merge everything
   const merged = liveGroups.map(g => {
-    const db = dbByJid.get(g.jid);
+    const dbEntry = dbByJid.get(g.jid);
+    const conn = connById.get(g.connectionId);
     return {
-      id: db?.id ?? null,
+      id: dbEntry?.id ?? null,
       jid: g.jid,
-      name: db?.name || g.name, // prefer DB name (may have been updated)
+      name: dbEntry?.name || g.name,
       participantCount: g.participantCount,
-      isBlocked: db?.isBlocked ?? false, // default to active (not blocked)
+      isBlocked: dbEntry?.isBlocked ?? false,
+      connectionId: g.connectionId,
+      connectionName: conn?.name ?? `Canal ${g.connectionId}`,
+      connectionPhone: conn?.phoneNumber ?? null,
     };
   });
 
-  // Sort: active groups first, then alphabetically
+  // Sort: active first, then by connection name, then alphabetically
   merged.sort((a, b) => {
     if (a.isBlocked !== b.isBlocked) return a.isBlocked ? 1 : -1;
+    const connCmp = (a.connectionName).localeCompare(b.connectionName, "pt-BR");
+    if (connCmp !== 0) return connCmp;
     return a.name.localeCompare(b.name, "pt-BR");
   });
 

@@ -803,9 +803,18 @@ function GruposSection() {
                     <p className={cn("text-sm truncate", group.isBlocked ? "text-zinc-500" : "text-white")}>
                       {group.name}
                     </p>
-                    <p className="text-xs text-zinc-600 mt-0.5">
-                      {group.participantCount > 0 ? `${group.participantCount} participantes` : "Grupo"}
-                    </p>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                        <Wifi className="h-2.5 w-2.5" />
+                        {group.connectionName}
+                        {group.connectionPhone ? ` · ${group.connectionPhone}` : ""}
+                      </span>
+                      {group.participantCount > 0 && (
+                        <span className="text-[10px] text-zinc-600">
+                          {group.participantCount} participantes
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <button
