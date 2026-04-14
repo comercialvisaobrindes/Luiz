@@ -363,6 +363,7 @@ class WhatsappManager extends EventEmitter {
           let [contact] = await db.insert(contactsTable).values({
             name: contactName,
             number: contactIdentifier,
+            isGroup: isGroupMsg,
             extraInfo: JSON.stringify(extraInfoObj),
           }).onConflictDoNothing().returning();
 

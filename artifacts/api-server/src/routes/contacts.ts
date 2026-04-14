@@ -1,6 +1,6 @@
 import { Router, IRouter } from "express";
 import { readFileSync, writeFileSync } from "node:fs";
-import { eq, ilike, or, sql, inArray, and, ne } from "drizzle-orm";
+import { eq, ilike, or, sql, inArray, and, ne, isNull } from "drizzle-orm";
 import { db, contactsTable, contactTagsTable, ticketsTable, messagesTable, crmDealsTable } from "@workspace/db";
 import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { broadcast } from "../lib/sse";
@@ -49,16 +49,24 @@ router.get("/contacts", authMiddleware, async (req, res): Promise<void> => {
   const limit = parseInt((req.query.limit as string) || "20", 10);
   const offset = (page - 1) * limit;
 
-  let query = db.select().from(contactsTable);
+  // Always exclude group contacts — groups are not real contacts (people)
+  const baseFilter = eq(contactsTable.isGroup, false);
+
+  let query = db.select().from(contactsTable).where(baseFilter);
   if (search) {
-    query = query.where(or(
-      ilike(contactsTable.name, `%${search}%`),
-      ilike(contactsTable.number, `%${search}%`)
+    query = query.where(and(
+      baseFilter,
+      or(
+        ilike(contactsTable.name, `%${search}%`),
+        ilike(contactsTable.number, `%${search}%`)
+      )
     )) as typeof query;
   }
 
   const contacts = await query.orderBy(contactsTable.name).limit(limit).offset(offset);
-  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(contactsTable);
+  const [{ count }] = await db.select({ count: sql<number>`count(*)::int` })
+    .from(contactsTable)
+    .where(baseFilter);
 
   const result = await Promise.all(contacts.map((c) => getContactWithTags(c.id)));
   res.json({ contacts: result.filter(Boolean), total: count, hasMore: offset + limit < count });
