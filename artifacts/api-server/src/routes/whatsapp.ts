@@ -79,12 +79,20 @@ router.post("/whatsapp/:id/reconnect", authMiddleware, async (req, res): Promise
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
 
-  await waManager.stopSession(id);
-  await db.update(whatsappConnectionsTable).set({ status: "DISCONNECTED", qrcode: null }).where(eq(whatsappConnectionsTable.id, id));
+  // Stop existing session (soft close — do NOT send logout to WA server)
+  await waManager.stopSession(id, false);
 
+  // Clear stale auth files so WA generates a fresh QR (avoids immediate "logged out")
+  waManager.clearAuth(id);
+
+  await db.update(whatsappConnectionsTable)
+    .set({ status: "DISCONNECTED", qrcode: null })
+    .where(eq(whatsappConnectionsTable.id, id));
+
+  // Small delay to ensure socket is fully closed before starting new session
   setTimeout(() => {
     waManager.startSession(id).catch((e) => console.error("[WA] reconnect error:", e));
-  }, 500);
+  }, 800);
 
   res.json({ message: "Reconectando..." });
 });
@@ -92,8 +100,11 @@ router.post("/whatsapp/:id/reconnect", authMiddleware, async (req, res): Promise
 router.post("/whatsapp/:id/disconnect", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
-  await waManager.stopSession(id);
-  await db.update(whatsappConnectionsTable).set({ status: "DISCONNECTED", qrcode: null, phoneNumber: null }).where(eq(whatsappConnectionsTable.id, id));
+  // fullLogout = true: send logout signal to WhatsApp (intentional disconnect)
+  await waManager.stopSession(id, true);
+  await db.update(whatsappConnectionsTable)
+    .set({ status: "DISCONNECTED", qrcode: null, phoneNumber: null })
+    .where(eq(whatsappConnectionsTable.id, id));
   res.json({ message: "Desconectado" });
 });
 

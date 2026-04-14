@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { db, whatsappConnectionsTable, contactsTable, ticketsTable, messagesTable, chatbotsTable, settingsTable, usersTable } from "@workspace/db";
@@ -502,13 +502,32 @@ class WhatsappManager extends EventEmitter {
     });
   }
 
-  async stopSession(connectionId: number): Promise<void> {
+  async stopSession(connectionId: number, fullLogout = false): Promise<void> {
     const session = this.sessions.get(connectionId);
     if (!session) return;
     try {
-      await session.sock.logout();
+      // fullLogout = true only when user explicitly disconnects
+      // For reconnect, just close the socket without revoking the WA session
+      if (fullLogout) {
+        await session.sock.logout();
+      } else {
+        session.sock.ev.removeAllListeners();
+        session.sock.end(new Error("Manual stop"));
+      }
     } catch {}
     this.sessions.delete(connectionId);
+  }
+
+  clearAuth(connectionId: number): void {
+    const folder = this.authFolder(connectionId);
+    if (existsSync(folder)) {
+      try {
+        rmSync(folder, { recursive: true, force: true });
+        console.log(`[WA] Cleared auth folder for ${connectionId}`);
+      } catch (e: any) {
+        console.error(`[WA] Failed to clear auth for ${connectionId}:`, e?.message);
+      }
+    }
   }
 
   async sendReadReceipt(connectionId: number, jid: string, messageKeys: any[]): Promise<void> {

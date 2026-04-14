@@ -229,6 +229,8 @@ function NewChannelModal({ onClose, onSuccess }: { onClose: () => void; onSucces
 
 export default function Canais() {
   const [showModal, setShowModal] = useState(false);
+  const [reconnectingId, setReconnectingId] = useState<number | null>(null);
+  const [qrModalId, setQrModalId] = useState<number | null>(null);
   const queryClient = useQueryClient();
 
   const { data, isLoading, refetch } = useListWhatsappConnections({ query: { refetchInterval: 3000 } });
@@ -251,12 +253,20 @@ export default function Canais() {
   };
 
   const handleReconnect = async (id: number) => {
-    const token = localStorage.getItem("crm_token");
-    await fetch(`/api/whatsapp/${id}/reconnect`, {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-    });
-    queryClient.invalidateQueries({ queryKey: getListWhatsappConnectionsQueryKey() });
+    if (reconnectingId === id) return; // prevent double click
+    setReconnectingId(id);
+    try {
+      const token = localStorage.getItem("crm_token");
+      await fetch(`/api/whatsapp/${id}/reconnect`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+      });
+      queryClient.invalidateQueries({ queryKey: getListWhatsappConnectionsQueryKey() });
+      // Open QR modal so user can scan the new QR code
+      setQrModalId(id);
+    } finally {
+      setReconnectingId(null);
+    }
   };
 
   const statusIcon = (status: string) => {
@@ -343,9 +353,11 @@ export default function Canais() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleReconnect(conn.id)}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs text-zinc-400 hover:text-[#22c55e] bg-white/5 rounded-lg transition-colors hover:bg-white/10"
+                          disabled={reconnectingId === conn.id}
+                          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs text-zinc-400 hover:text-[#22c55e] bg-white/5 rounded-lg transition-colors hover:bg-white/10 disabled:opacity-60 disabled:cursor-wait"
                         >
-                          <RefreshCw className="h-3.5 w-3.5" /> Reconectar
+                          <RefreshCw className={cn("h-3.5 w-3.5", reconnectingId === conn.id && "animate-spin")} />
+                          {reconnectingId === conn.id ? "Aguardando..." : "Reconectar"}
                         </button>
                         {isConnected && (
                           <button
@@ -393,6 +405,42 @@ export default function Canais() {
             refetch();
           }}
         />
+      )}
+
+      {/* QR Code modal for reconnect */}
+      {qrModalId !== null && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-50">
+          <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[420px] shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
+              <div>
+                <h2 className="font-bold text-white text-base">Reconectar WhatsApp</h2>
+                <p className="text-xs text-zinc-500 mt-0.5">Escaneie o QR Code para reconectar</p>
+              </div>
+              <button
+                onClick={() => { setQrModalId(null); refetch(); }}
+                className="h-8 w-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-6">
+              <QrPoller
+                connectionId={qrModalId}
+                onConnected={() => {
+                  setQrModalId(null);
+                  queryClient.invalidateQueries({ queryKey: getListWhatsappConnectionsQueryKey() });
+                  refetch();
+                }}
+              />
+              <button
+                onClick={() => { setQrModalId(null); refetch(); }}
+                className="w-full mt-5 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 transition-colors"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
