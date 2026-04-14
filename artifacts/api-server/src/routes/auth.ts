@@ -1,5 +1,5 @@
 import { Router, IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, and, ne } from "drizzle-orm";
 import { db, usersTable, userQueuesTable } from "@workspace/db";
 import { hashPassword, verifyPassword, generateToken } from "../lib/auth";
 import { authMiddleware } from "../middlewares/auth";
@@ -73,6 +73,47 @@ router.get("/auth/me", authMiddleware, async (req, res): Promise<void> => {
     avatar: user.avatar,
     queueIds,
     createdAt: user.createdAt,
+  });
+});
+
+router.patch("/auth/me", authMiddleware, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as number;
+  const { name, email, currentPassword, newPassword } = req.body;
+
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) { res.status(401).json({ error: "Usuário não encontrado" }); return; }
+
+  // If changing password, require current password
+  if (newPassword) {
+    if (!currentPassword) { res.status(400).json({ error: "Informe a senha atual para alterar a senha", field: "currentPassword" }); return; }
+    if (!verifyPassword(currentPassword, user.passwordHash)) { res.status(400).json({ error: "Senha atual incorreta", field: "currentPassword" }); return; }
+    if (newPassword.length < 6) { res.status(400).json({ error: "A nova senha deve ter no mínimo 6 caracteres", field: "newPassword" }); return; }
+  }
+
+  // Check email uniqueness
+  if (email && email !== user.email) {
+    const [existing] = await db.select().from(usersTable).where(and(eq(usersTable.email, email.toLowerCase()), ne(usersTable.id, userId)));
+    if (existing) { res.status(400).json({ error: "Este e-mail já está em uso", field: "email" }); return; }
+  }
+
+  const updates: Partial<typeof usersTable.$inferInsert> = {};
+  if (name && name.trim()) updates.name = name.trim();
+  if (email && email.trim()) updates.email = email.toLowerCase().trim();
+  if (newPassword) updates.passwordHash = hashPassword(newPassword);
+
+  if (Object.keys(updates).length === 0) { res.status(400).json({ error: "Nenhuma alteração fornecida" }); return; }
+
+  const [updated] = await db.update(usersTable).set(updates).where(eq(usersTable.id, userId)).returning();
+
+  const queueRows = await db.select().from(userQueuesTable).where(eq(userQueuesTable.userId, updated.id));
+  res.json({
+    id: updated.id,
+    name: updated.name,
+    email: updated.email,
+    profile: updated.profile,
+    status: updated.status,
+    avatar: updated.avatar,
+    queueIds: queueRows.map(r => r.queueId),
   });
 });
 
