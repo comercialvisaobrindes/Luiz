@@ -19,12 +19,10 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
   next();
 }
 
+/** Somente administradores */
 export async function adminMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   const userId = (req as any).userId;
-  if (!userId) {
-    res.status(401).json({ error: "Não autorizado" });
-    return;
-  }
+  if (!userId) { res.status(401).json({ error: "Não autorizado" }); return; }
   try {
     const [user] = await db.select({ profile: usersTable.profile }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
     if (!user || user.profile !== "admin") {
@@ -32,7 +30,19 @@ export async function adminMiddleware(req: Request, res: Response, next: NextFun
       return;
     }
     next();
-  } catch {
-    res.status(500).json({ error: "Erro interno" });
-  }
+  } catch { res.status(500).json({ error: "Erro interno" }); }
+}
+
+/** Administradores e Supervisores */
+export async function supervisorMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const userId = (req as any).userId;
+  if (!userId) { res.status(401).json({ error: "Não autorizado" }); return; }
+  try {
+    const [user] = await db.select({ profile: usersTable.profile }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    if (!user || !["admin", "supervisor"].includes(user.profile)) {
+      res.status(403).json({ error: "Acesso negado. Requer perfil de supervisor ou administrador." });
+      return;
+    }
+    next();
+  } catch { res.status(500).json({ error: "Erro interno" }); }
 }

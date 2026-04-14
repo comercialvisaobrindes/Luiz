@@ -28,26 +28,37 @@ import {
   UserCircle2,
   Check,
   Pencil,
+  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { can, profileLabel, profileShortLabel, profileColor, type PermissionKey } from "@/lib/permissions";
 
-const NAV_ITEMS = [
-  { href: "/", label: "Início", icon: Home, exact: true },
-  { href: "/relatorios", label: "Relatórios", icon: BarChart2 },
-  { href: "/conversas", label: "Conversas", icon: MessageSquare, showUnread: true },
-  { href: "/chatbots", label: "Chatbots", icon: Bot },
-  { href: "/crm", label: "CRM", icon: Briefcase },
-  { href: "/contatos", label: "Contatos", icon: Users },
-  { href: "/tags", label: "Tags", icon: Tag },
-  { href: "/agenda", label: "Agenda", icon: Calendar },
-  { href: "/canais", label: "Canais", icon: Radio },
-  { href: "/webhooks", label: "Webhooks", icon: Webhook },
-  { href: "/database", label: "Database", icon: Database },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: React.ElementType;
+  exact?: boolean;
+  showUnread?: boolean;
+  permission: PermissionKey;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: "/",           label: "Início",     icon: Home,          exact: true, permission: "dashboard" },
+  { href: "/relatorios", label: "Relatórios", icon: BarChart2,                  permission: "relatorios" },
+  { href: "/conversas",  label: "Conversas",  icon: MessageSquare, showUnread: true, permission: "conversas" },
+  { href: "/chatbots",   label: "Chatbots",   icon: Bot,                        permission: "chatbots" },
+  { href: "/crm",        label: "CRM",        icon: Briefcase,                  permission: "crm" },
+  { href: "/contatos",   label: "Contatos",   icon: Users,                      permission: "contatos" },
+  { href: "/tags",       label: "Tags",       icon: Tag,                        permission: "tags" },
+  { href: "/agenda",     label: "Agenda",     icon: Calendar,                   permission: "agenda" },
+  { href: "/canais",     label: "Canais",     icon: Radio,                      permission: "canais" },
+  { href: "/webhooks",   label: "Webhooks",   icon: Webhook,                    permission: "webhooks" },
+  { href: "/database",   label: "Database",   icon: Database,                   permission: "database" },
 ];
 
 const STATUS_OPTIONS = [
-  { value: "online", label: "Online", color: "#22c55e" },
-  { value: "away", label: "Ausente", color: "#f59e0b" },
+  { value: "online",  label: "Online",  color: "#22c55e" },
+  { value: "away",    label: "Ausente", color: "#f59e0b" },
   { value: "offline", label: "Offline", color: "#6b7280" },
 ];
 
@@ -93,7 +104,6 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
         body.currentPassword = form.currentPassword;
         body.newPassword = form.newPassword;
       }
-
       const res = await fetch("/api/auth/me", {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
@@ -101,7 +111,6 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
       });
       const data = await res.json();
       if (!res.ok) { setError({ msg: data.error || "Erro ao salvar", field: data.field }); return; }
-
       queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       setSaved(true);
       setForm(f => ({ ...f, currentPassword: "", newPassword: "", confirmPassword: "" }));
@@ -119,8 +128,6 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100]" onClick={onClose}>
       <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[440px] shadow-2xl max-h-[90vh] overflow-auto" onClick={e => e.stopPropagation()}>
-
-        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
           <div className="flex items-center gap-3">
             <div className="h-9 w-9 rounded-xl bg-[#22c55e]/10 border border-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-sm">
@@ -128,7 +135,7 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
             </div>
             <div>
               <h2 className="font-bold text-white text-sm">Meu Perfil</h2>
-              <p className="text-[11px] text-zinc-500">{user?.profile === "admin" ? "Administrador" : "Agente"}</p>
+              <p className={cn("text-[11px]", profileColor(user?.profile))}>{profileLabel(user?.profile)}</p>
             </div>
           </div>
           <button onClick={onClose} className="text-zinc-500 hover:text-white transition-colors">
@@ -146,46 +153,27 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
             </div>
           )}
 
-          {/* Informações básicas */}
           <div>
             <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Informações</p>
             <div className="space-y-3">
               <div>
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">Nome</label>
-                <input
-                  className={fieldClass("name")}
-                  placeholder="Seu nome"
-                  value={form.name}
-                  onChange={e => setField("name", e.target.value)}
-                />
+                <input className={fieldClass("name")} placeholder="Seu nome" value={form.name} onChange={e => setField("name", e.target.value)} />
               </div>
               <div>
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">E-mail</label>
-                <input
-                  type="email"
-                  className={fieldClass("email")}
-                  placeholder="seu@email.com"
-                  value={form.email}
-                  onChange={e => setField("email", e.target.value)}
-                />
+                <input type="email" className={fieldClass("email")} placeholder="seu@email.com" value={form.email} onChange={e => setField("email", e.target.value)} />
               </div>
             </div>
           </div>
 
-          {/* Alterar senha */}
           <div>
             <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Alterar Senha <span className="normal-case font-normal text-zinc-600">(opcional)</span></p>
             <div className="space-y-3">
               <div>
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">Senha atual</label>
                 <div className="relative">
-                  <input
-                    type={showCurrent ? "text" : "password"}
-                    className={cn(fieldClass("currentPassword"), "pr-10")}
-                    placeholder="••••••••"
-                    value={form.currentPassword}
-                    onChange={e => setField("currentPassword", e.target.value)}
-                  />
+                  <input type={showCurrent ? "text" : "password"} className={cn(fieldClass("currentPassword"), "pr-10")} placeholder="••••••••" value={form.currentPassword} onChange={e => setField("currentPassword", e.target.value)} />
                   <button type="button" onClick={() => setShowCurrent(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
                     {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -194,13 +182,7 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
               <div>
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">Nova senha</label>
                 <div className="relative">
-                  <input
-                    type={showNew ? "text" : "password"}
-                    className={cn(fieldClass("newPassword"), "pr-10")}
-                    placeholder="Mínimo 6 caracteres"
-                    value={form.newPassword}
-                    onChange={e => setField("newPassword", e.target.value)}
-                  />
+                  <input type={showNew ? "text" : "password"} className={cn(fieldClass("newPassword"), "pr-10")} placeholder="Mínimo 6 caracteres" value={form.newPassword} onChange={e => setField("newPassword", e.target.value)} />
                   <button type="button" onClick={() => setShowNew(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
                     {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -209,13 +191,7 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
               <div>
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">Confirmar nova senha</label>
                 <div className="relative">
-                  <input
-                    type={showConfirm ? "text" : "password"}
-                    className={cn(fieldClass("confirmPassword"), "pr-10")}
-                    placeholder="Repita a nova senha"
-                    value={form.confirmPassword}
-                    onChange={e => setField("confirmPassword", e.target.value)}
-                  />
+                  <input type={showConfirm ? "text" : "password"} className={cn(fieldClass("confirmPassword"), "pr-10")} placeholder="Repita a nova senha" value={form.confirmPassword} onChange={e => setField("confirmPassword", e.target.value)} />
                   <button type="button" onClick={() => setShowConfirm(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
                     {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -224,16 +200,9 @@ function ProfileModal({ user, onClose }: { user: any; onClose: () => void }) {
             </div>
           </div>
 
-          {/* Botões */}
           <div className="flex gap-3 pt-1">
-            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 transition-colors">
-              Cancelar
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-50 transition-colors"
-            >
+            <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700 transition-colors">Cancelar</button>
+            <button onClick={handleSave} disabled={saving} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
               {saving ? "Salvando..." : "Salvar Alterações"}
             </button>
           </div>
@@ -253,7 +222,9 @@ export function Sidebar() {
   const [showStatusMenu, setShowStatusMenu] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [userStatus, setUserStatus] = useState<string>(user?.status || "offline");
-  const isAdmin = user?.profile === "admin";
+
+  const profile = user?.profile;
+  const isAdmin = profile === "admin";
 
   const { data: unreadData } = useListTickets(
     { status: "open,pending", isGroup: "false", unread: "true", limit: 1 } as any,
@@ -272,7 +243,7 @@ export function Sidebar() {
         headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-    } catch { /* silent */ }
+    } catch { }
   };
 
   const currentStatusOpt = STATUS_OPTIONS.find(s => s.value === userStatus) || STATUS_OPTIONS[2];
@@ -284,47 +255,23 @@ export function Sidebar() {
 
   const initials = (user?.name || "?").split(" ").map((w: string) => w[0]).slice(0, 2).join("").toUpperCase();
 
+  const visibleNavItems = NAV_ITEMS.filter(item => can(profile, item.permission));
+
   return (
     <>
-      <div
-        className={cn(
-          "flex h-screen flex-col border-r border-white/5 transition-all duration-200 flex-shrink-0",
-          "sidebar-bg",
-          collapsed ? "w-[60px]" : "w-[190px]"
-        )}
-      >
-        {/* Logo area */}
+      <div className={cn(
+        "flex h-screen flex-col border-r border-white/5 transition-all duration-200 flex-shrink-0 sidebar-bg",
+        collapsed ? "w-[60px]" : "w-[190px]"
+      )}>
+        {/* Logo */}
         <div className="flex flex-col items-center gap-2.5 px-3 pt-5 pb-3 border-b border-white/5">
-          <img
-            src={logo}
-            alt="Logo"
-            className={cn(
-              "object-contain",
-              collapsed ? "h-10 w-10 rounded-lg" : "h-12 max-w-[150px]"
-            )}
-          />
+          <img src={logo} alt="Logo" className={cn("object-contain", collapsed ? "h-10 w-10 rounded-lg" : "h-12 max-w-[150px]")} />
           {!collapsed && (
             <div className="flex items-center rounded-full bg-zinc-800 p-0.5">
-              <button
-                onClick={() => setTheme("classic")}
-                className={cn(
-                  "text-[10px] px-3 py-0.5 rounded-full transition-colors",
-                  theme === "classic"
-                    ? "bg-zinc-200 text-black font-medium"
-                    : "text-zinc-400 hover:text-white"
-                )}
-              >
+              <button onClick={() => setTheme("classic")} className={cn("text-[10px] px-3 py-0.5 rounded-full transition-colors", theme === "classic" ? "bg-zinc-200 text-black font-medium" : "text-zinc-400 hover:text-white")}>
                 Clássico
               </button>
-              <button
-                onClick={() => setTheme("dark")}
-                className={cn(
-                  "text-[10px] px-3 py-0.5 rounded-full transition-colors",
-                  theme === "dark"
-                    ? "bg-[#22c55e] text-black font-medium"
-                    : "text-zinc-400 hover:text-white"
-                )}
-              >
+              <button onClick={() => setTheme("dark")} className={cn("text-[10px] px-3 py-0.5 rounded-full transition-colors", theme === "dark" ? "bg-[#22c55e] text-black font-medium" : "text-zinc-400 hover:text-white")}>
                 Dark
               </button>
             </div>
@@ -333,19 +280,15 @@ export function Sidebar() {
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto py-2 px-1.5 space-y-0.5">
-          {NAV_ITEMS.filter(item => !(item as any).adminOnly || isAdmin).map((item) => {
-            const active = isActive(item.href, (item as any).exact);
-            const showBadge = (item as any).showUnread && unreadCount > 0;
+          {visibleNavItems.map((item) => {
+            const active = isActive(item.href, item.exact);
+            const showBadge = item.showUnread && unreadCount > 0;
             return (
               <Link key={item.href} href={item.href}>
-                <div
-                  className={cn(
-                    "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer relative",
-                    active
-                      ? "bg-[#22c55e] text-black font-medium"
-                      : "text-zinc-400 hover:bg-white/5 hover:text-white"
-                  )}
-                >
+                <div className={cn(
+                  "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer relative",
+                  active ? "bg-[#22c55e] text-black font-medium" : "text-zinc-400 hover:bg-white/5 hover:text-white"
+                )}>
                   <div className="relative flex-shrink-0">
                     <item.icon className="h-4 w-4" />
                     {showBadge && (
@@ -367,7 +310,7 @@ export function Sidebar() {
         {/* Bottom */}
         <div className="border-t border-white/5 px-1.5 py-2 space-y-0.5">
 
-          {/* User card — click to open profile */}
+          {/* User card */}
           <button
             onClick={() => setShowProfileModal(true)}
             className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors group"
@@ -380,7 +323,7 @@ export function Sidebar() {
               <>
                 <div className="flex-1 text-left min-w-0">
                   <p className="text-xs font-medium text-zinc-200 truncate leading-tight">{user?.name || "Usuário"}</p>
-                  <p className="text-[10px] text-zinc-600 truncate leading-tight">{user?.profile === "admin" ? "Admin" : "Agente"}</p>
+                  <p className={cn("text-[10px] truncate leading-tight", profileColor(profile))}>{profileShortLabel(profile)}</p>
                 </div>
                 <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-60 transition-opacity flex-shrink-0" />
               </>
@@ -405,11 +348,7 @@ export function Sidebar() {
             {showStatusMenu && (
               <div className="absolute bottom-full left-0 right-0 mb-1 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-xl overflow-hidden z-50">
                 {STATUS_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    onClick={() => updateStatus(opt.value)}
-                    className={cn("w-full flex items-center gap-2.5 px-3 py-2.5 text-sm transition-colors hover:bg-white/5", userStatus === opt.value ? "text-white" : "text-zinc-400")}
-                  >
+                  <button key={opt.value} onClick={() => updateStatus(opt.value)} className={cn("w-full flex items-center gap-2.5 px-3 py-2.5 text-sm transition-colors hover:bg-white/5", userStatus === opt.value ? "text-white" : "text-zinc-400")}>
                     <Circle className="h-2.5 w-2.5 flex-shrink-0 fill-current" style={{ color: opt.color }} />
                     <span>{opt.label}</span>
                     {userStatus === opt.value && <span className="ml-auto text-[10px] text-zinc-500">✓</span>}
@@ -419,41 +358,31 @@ export function Sidebar() {
             )}
           </div>
 
-          <Link href="/configuracoes">
-            <div
-              className={cn(
+          {/* Configurações — somente admin */}
+          {isAdmin && (
+            <Link href="/configuracoes">
+              <div className={cn(
                 "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors cursor-pointer",
                 location === "/configuracoes" && "bg-[#22c55e] text-black font-medium"
-              )}
-            >
-              <Settings className="h-4 w-4 flex-shrink-0" />
-              {!collapsed && <span>Configurações</span>}
-            </div>
-          </Link>
-          <button
-            onClick={logout}
-            className="w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
-          >
+              )}>
+                <Settings className="h-4 w-4 flex-shrink-0" />
+                {!collapsed && <span>Configurações</span>}
+              </div>
+            </Link>
+          )}
+
+          <button onClick={logout} className="w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors">
             <LogOut className="h-4 w-4 flex-shrink-0" />
             {!collapsed && <span>Logout</span>}
           </button>
-          <button
-            onClick={() => setCollapsed(!collapsed)}
-            className="w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4 flex-shrink-0" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4 flex-shrink-0" />
-            )}
+          <button onClick={() => setCollapsed(!collapsed)} className="w-full flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors">
+            {collapsed ? <PanelLeftOpen className="h-4 w-4 flex-shrink-0" /> : <PanelLeftClose className="h-4 w-4 flex-shrink-0" />}
             {!collapsed && <span>Recolher</span>}
           </button>
         </div>
       </div>
 
-      {showProfileModal && (
-        <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />
-      )}
+      {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
     </>
   );
 }

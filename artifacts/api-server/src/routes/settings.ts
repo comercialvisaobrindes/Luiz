@@ -1,6 +1,6 @@
 import { Router, IRouter } from "express";
 import { db, settingsTable } from "@workspace/db";
-import { authMiddleware } from "../middlewares/auth";
+import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
@@ -16,7 +16,7 @@ router.get("/settings", authMiddleware, async (_req, res): Promise<void> => {
   res.json(settings);
 });
 
-router.patch("/settings", authMiddleware, async (req, res): Promise<void> => {
+router.patch("/settings", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
   const { companyName, allowSignup, maxUsers, maxConnections, chatbotEnabled, openAiKey, hoursCloseTickets, ignoreGroups } = req.body;
 
   let [settings] = await db.select().from(settingsTable);

@@ -3,13 +3,14 @@ import { useListUsers, useCreateUser, useDeleteUser, useUpdateUser, getListUsers
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, MoreVertical, Pencil, Trash2, X, Shield, UserCircle, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { profileLabel, type UserProfile } from "@/lib/permissions";
 
-type Profile = "admin" | "supervisor" | "user";
+type Profile = UserProfile;
 
-const PROFILES: { id: Profile; label: string; color: string }[] = [
-  { id: "admin", label: "Admin", color: "bg-red-500/10 text-red-400" },
-  { id: "supervisor", label: "Supervisor", color: "bg-yellow-500/10 text-yellow-400" },
-  { id: "user", label: "Agente", color: "bg-[#22c55e]/10 text-[#22c55e]" },
+const PROFILES: { id: Profile; label: string; badgeClass: string }[] = [
+  { id: "admin",      label: "Admin",      badgeClass: "bg-red-500/10 text-red-400 border border-red-500/20" },
+  { id: "supervisor", label: "Supervisor", badgeClass: "bg-yellow-500/10 text-yellow-400 border border-yellow-500/20" },
+  { id: "user",       label: "Agente",     badgeClass: "bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20" },
 ];
 
 const STATUS_COLORS: Record<string, string> = {
@@ -204,7 +205,7 @@ export default function Users() {
                     <div className="text-sm font-semibold text-white">{u.name}</div>
                     <div className="text-xs text-zinc-500 truncate">{u.email}</div>
                   </div>
-                  <span className={cn("w-24 text-center text-xs px-2 py-1 rounded-full font-medium", p.color)}>{p.label}</span>
+                  <span className={cn("w-24 text-center text-xs px-2 py-1 rounded-full font-medium", p.badgeClass)}>{p.label}</span>
                   <div className="w-24 flex items-center justify-center gap-1.5">
                     <div className={cn("h-2 w-2 rounded-full", STATUS_COLORS[u.status] || "bg-zinc-500")} />
                     <span className="text-xs text-zinc-400">{STATUS_LABELS[u.status] || u.status}</span>

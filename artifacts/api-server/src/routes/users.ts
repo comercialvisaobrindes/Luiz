@@ -2,7 +2,7 @@ import { Router, IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, usersTable, userQueuesTable } from "@workspace/db";
 import { hashPassword } from "../lib/auth";
-import { authMiddleware } from "../middlewares/auth";
+import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
@@ -28,7 +28,7 @@ router.get("/users", authMiddleware, async (_req, res): Promise<void> => {
   res.json(result.filter(Boolean));
 });
 
-router.post("/users", authMiddleware, async (req, res): Promise<void> => {
+router.post("/users", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
   const { name, email, password, profile, queueIds = [] } = req.body;
   if (!name || !email || !password) {
     res.status(400).json({ error: "Nome, email e senha são obrigatórios" });
@@ -59,7 +59,6 @@ router.post("/users", authMiddleware, async (req, res): Promise<void> => {
   res.status(201).json(result);
 });
 
-// Quick endpoint to update my own status
 router.patch("/users/me/status", authMiddleware, async (req, res): Promise<void> => {
   const userId = (req as any).userId as number;
   const { status } = req.body;
@@ -84,7 +83,7 @@ router.get("/users/:id", authMiddleware, async (req, res): Promise<void> => {
   res.json(result);
 });
 
-router.patch("/users/:id", authMiddleware, async (req, res): Promise<void> => {
+router.patch("/users/:id", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
   const { name, email, password, profile, status, queueIds } = req.body;
@@ -117,7 +116,7 @@ router.patch("/users/:id", authMiddleware, async (req, res): Promise<void> => {
   res.json(result);
 });
 
-router.delete("/users/:id", authMiddleware, async (req, res): Promise<void> => {
+router.delete("/users/:id", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
   const [deleted] = await db.delete(usersTable).where(eq(usersTable.id, id)).returning();
