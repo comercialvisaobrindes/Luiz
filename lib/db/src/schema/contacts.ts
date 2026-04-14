@@ -1,11 +1,11 @@
-import { pgTable, text, serial, timestamp, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, boolean, integer, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export const contactsTable = pgTable("contacts", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  number: text("number").notNull(),
+  number: text("number").notNull().unique(),
   email: text("email"),
   profilePicUrl: text("profile_pic_url"),
   isGroup: boolean("is_group").notNull().default(false),

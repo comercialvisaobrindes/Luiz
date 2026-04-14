@@ -40,6 +40,15 @@ interface Session {
 
 class WhatsappManager extends EventEmitter {
   private sessions = new Map<number, Session>();
+  // Per-connection message processing queue — prevents race conditions when
+  // multiple WhatsApp messages arrive simultaneously (Baileys fires events concurrently)
+  private msgQueues = new Map<number, Promise<void>>();
+
+  private enqueueMessage(connectionId: number, fn: () => Promise<void>): void {
+    const current = this.msgQueues.get(connectionId) ?? Promise.resolve();
+    const next = current.then(() => fn()).catch((e) => console.error("[WA] Queue error:", e));
+    this.msgQueues.set(connectionId, next);
+  }
 
   authFolder(id: number) {
     return path.join(AUTH_BASE, String(id));
@@ -154,7 +163,9 @@ class WhatsappManager extends EventEmitter {
     });
 
     // ── Incoming messages ─────────────────────────────────────────────────────
-    sock.ev.on("messages.upsert", async ({ messages: msgs, type }: any) => {
+    // Non-async outer handler: each msg is enqueued so they're processed
+    // sequentially per connection — prevents race conditions on concurrent events
+    sock.ev.on("messages.upsert", ({ messages: msgs, type }: any) => {
       console.log(`[WA] ${connectionId} messages.upsert type=${type} count=${msgs?.length}`);
 
       // Accept both "notify" (real-time) and "append" (offline/history sync)
@@ -162,16 +173,19 @@ class WhatsappManager extends EventEmitter {
       if (!msgs || !Array.isArray(msgs)) return;
 
       for (const msg of msgs) {
-        const jid: string = msg.key?.remoteJid || "";
-        const msgKeys = msg.message ? Object.keys(msg.message) : [];
-        console.log(`[WA] ${connectionId} msg jid=${jid} fromMe=${msg.key?.fromMe} type=${type} keys=${msgKeys.join(",")}`);
+        // Capture msg in closure for the queue
+        const capturedMsg = msg;
+        this.enqueueMessage(connectionId, async () => {
+        const jid: string = capturedMsg.key?.remoteJid || "";
+        const msgKeys = capturedMsg.message ? Object.keys(capturedMsg.message) : [];
+        console.log(`[WA] ${connectionId} msg jid=${jid} fromMe=${capturedMsg.key?.fromMe} type=${type} keys=${msgKeys.join(",")}`);
 
-        if (!msg.message) { console.log(`[WA] ${connectionId} skip: no msg.message`); continue; }
+        if (!capturedMsg.message) { console.log(`[WA] ${connectionId} skip: no msg.message`); return; }
         // Skip broadcast and status
-        if (jid.endsWith("@broadcast") || jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: broadcast/status`); continue; }
+        if (jid.endsWith("@broadcast") || jid === "status@broadcast") { console.log(`[WA] ${connectionId} skip: broadcast/status`); return; }
         // Skip @lid JIDs ONLY for fromMe messages (linked device receipts/outgoing sync)
         // Incoming @lid messages come from real contacts in WhatsApp's new LID system — must process
-        if (jid.endsWith("@lid") && msg.key?.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe lid jid (linked device receipt)`); continue; }
+        if (jid.endsWith("@lid") && capturedMsg.key?.fromMe) { console.log(`[WA] ${connectionId} skip: fromMe lid jid (linked device receipt)`); return; }
 
         const isGroupMsg = jid.endsWith("@g.us");
         // Check settings: skip group messages if ignoreGroups is enabled
@@ -179,41 +193,41 @@ class WhatsappManager extends EventEmitter {
           const [settings] = await db.select({ ignoreGroups: settingsTable.ignoreGroups }).from(settingsTable).limit(1);
           if (settings?.ignoreGroups) {
             console.log(`[WA] ${connectionId} skip: group message ignored (ignoreGroups=true)`);
-            continue;
+            return;
           }
         }
         // For fromMe=true + notify: check if waMessageId already in DB (sent by CRM → already saved).
         // If NOT in DB, it was sent from the phone — process and save it.
         // For fromMe=true + append: always process (history sync from phone/WhatsApp Web).
-        if (msg.key.fromMe && type === "notify") {
-          const waId = msg.key?.id;
+        if (capturedMsg.key.fromMe && type === "notify") {
+          const waId = capturedMsg.key?.id;
           if (waId) {
             const [existing] = await db.select({ id: messagesTable.id })
               .from(messagesTable).where(eq(messagesTable.waMessageId, waId)).limit(1);
-            if (existing) { console.log(`[WA] ${connectionId} skip: fromMe notify already in DB (${waId})`); continue; }
+            if (existing) { console.log(`[WA] ${connectionId} skip: fromMe notify already in DB (${waId})`); return; }
           }
           // No matching waMessageId → sent from phone, fall through to process
-          console.log(`[WA] ${connectionId} fromMe notify not in DB (waId=${waId}) → saving phone-sent message`);
+          console.log(`[WA] ${connectionId} fromMe notify not in DB (waId=${capturedMsg.key?.id}) → saving phone-sent message`);
         }
 
         // Skip protocol/utility messages before processing body
         const UTILITY_KEYS = ["protocolMessage", "senderKeyDistributionMessage", "reactionMessage", "messageContextInfo", "callLogMessagesNotification"];
         if (msgKeys.length > 0 && msgKeys.every((k) => UTILITY_KEYS.includes(k))) {
           console.log(`[WA] ${connectionId} skip: utility message (${msgKeys.join(",")})`);
-          continue;
+          return;
         }
 
         // Unwrap nested message types (viewOnce, ephemeral, etc.)
         const unwrapped: any =
-          (msg.message as any).ephemeralMessage?.message ||
-          (msg.message as any).viewOnceMessage?.message ||
-          (msg.message as any).viewOnceMessageV2?.message ||
-          (msg.message as any).viewOnceMessageV2Extension?.message ||
-          (msg.message as any).documentWithCaptionMessage?.message ||
-          (msg.message as any).buttonsMessage ||
-          (msg.message as any).templateMessage?.hydratedTemplate ||
-          (msg.message as any).listMessage ||
-          msg.message;
+          (capturedMsg.message as any).ephemeralMessage?.message ||
+          (capturedMsg.message as any).viewOnceMessage?.message ||
+          (capturedMsg.message as any).viewOnceMessageV2?.message ||
+          (capturedMsg.message as any).viewOnceMessageV2Extension?.message ||
+          (capturedMsg.message as any).documentWithCaptionMessage?.message ||
+          (capturedMsg.message as any).buttonsMessage ||
+          (capturedMsg.message as any).templateMessage?.hydratedTemplate ||
+          (capturedMsg.message as any).listMessage ||
+          capturedMsg.message;
 
         // Determine message body and type — explicit if/else to avoid side-effect bugs
         let mediaType = "chat";
@@ -259,13 +273,13 @@ class WhatsappManager extends EventEmitter {
           body = "[mídia]";
         }
 
-        const waMessageId: string | undefined = msg.key?.id;
-        const isSentByMe = !!msg.key.fromMe; // true = sent from phone/WhatsApp Web
+        const waMessageId: string | undefined = capturedMsg.key?.id;
+        const isSentByMe = !!capturedMsg.key.fromMe; // true = sent from phone/WhatsApp Web
 
         // For group messages: use group JID as identifier; get sender from participant
-        const senderJid = isGroupMsg ? (msg.key.participant || "") : jid;
+        const senderJid = isGroupMsg ? (capturedMsg.key.participant || "") : jid;
         const senderPhone = senderJid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
-        const senderName = msg.pushName || senderPhone;
+        const senderName = capturedMsg.pushName || senderPhone;
 
         // Contact identifier: for groups use group JID, for individual use phone
         const contactIdentifier = isGroupMsg
@@ -275,22 +289,30 @@ class WhatsappManager extends EventEmitter {
         console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} group=${isGroupMsg} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
 
         try {
-          // Find or create contact (for groups, use the group JID as the "number")
-          let [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, contactIdentifier));
+          // Upsert contact atomically — avoids race condition when two messages arrive
+          // simultaneously for a new contact (INSERT ON CONFLICT DO NOTHING is atomic)
+          const contactName = isGroupMsg
+            ? (capturedMsg.pushName || `Grupo ${contactIdentifier.slice(0, 10)}`)
+            : (capturedMsg.pushName || contactIdentifier);
+
+          let [contact] = await db.insert(contactsTable).values({
+            name: contactName,
+            number: contactIdentifier,
+            extraInfo: JSON.stringify({ origin: isGroupMsg ? "WhatsApp Group" : "WhatsApp" }),
+          }).onConflictDoNothing().returning();
+
+          // If nothing returned, a contact with this number already exists — fetch it
           if (!contact) {
-            // For groups, name from pushName or JID; for individuals, from pushName or phone
-            const name = isGroupMsg ? (msg.pushName || `Grupo ${contactIdentifier.slice(0, 10)}`) : (msg.pushName || contactIdentifier);
-            [contact] = await db.insert(contactsTable).values({
-              name,
-              number: contactIdentifier,
-              extraInfo: JSON.stringify({ origin: isGroupMsg ? "WhatsApp Group" : "WhatsApp" }),
-            }).returning();
-            // Fire-and-forget: fetch profile picture for new contact
+            [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, contactIdentifier));
+            if (!contact) throw new Error(`Contact not found after upsert for ${contactIdentifier}`);
+            // Update group name if WhatsApp provides an updated name
+            if (isGroupMsg && capturedMsg.pushName && contact.name !== capturedMsg.pushName) {
+              await db.update(contactsTable).set({ name: capturedMsg.pushName }).where(eq(contactsTable.id, contact.id));
+              contact = { ...contact, name: capturedMsg.pushName };
+            }
+          } else {
+            // Newly created contact — fetch profile picture
             this.fetchAndSaveProfilePic(contact.id, jid, connectionId).catch(() => {});
-          } else if (isGroupMsg && msg.pushName && contact.name !== msg.pushName) {
-            // Update group name if WhatsApp provides it
-            await db.update(contactsTable).set({ name: msg.pushName }).where(eq(contactsTable.id, contact.id));
-            contact = { ...contact, name: msg.pushName };
           }
           // Refresh profile pic if we don't have a cached version yet
           if (!this.hasFreshProfilePic(contact.id)) {
@@ -363,7 +385,7 @@ class WhatsappManager extends EventEmitter {
               .limit(1);
             if (existing) {
               console.log(`[WA] ${connectionId} skip duplicate msg ${waMessageId}`);
-              continue;
+              return;
             }
           }
 
@@ -383,7 +405,7 @@ class WhatsappManager extends EventEmitter {
               }
               const safeMsgId = (waMessageId || Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/gi, "");
               const savedName = `${Date.now()}_${safeMsgId}.${ext}`;
-              const downloadedUrl = await this.downloadAndSaveMedia(connectionId, msg, savedName);
+              const downloadedUrl = await this.downloadAndSaveMedia(connectionId, capturedMsg, savedName);
               if (downloadedUrl) {
                 mediaUrl = downloadedUrl;
                 console.log(`[WA] media saved: ${downloadedUrl}`);
@@ -498,6 +520,7 @@ class WhatsappManager extends EventEmitter {
         } catch (e) {
           console.error("[WA] Error processing message", e);
         }
+        }); // end enqueueMessage
       }
     });
   }
