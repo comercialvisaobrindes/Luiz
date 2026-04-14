@@ -7,8 +7,13 @@ import { eq, and, isNull, or, asc } from "drizzle-orm";
 import { broadcast } from "./sse";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AUTH_BASE = path.resolve("/tmp/whatsapp-auth");
-const PROFILE_PICS_DIR = path.resolve("/tmp/profile-pics");
+
+// Persistent storage — survives server restarts (workspace directory is persistent)
+// process.cwd() = /home/runner/workspace/artifacts/api-server when running
+const AUTH_BASE = path.resolve(process.cwd(), "../../.wa-sessions");
+const PROFILE_PICS_DIR = path.resolve(process.cwd(), "../../.wa-profile-pics");
+
+if (!existsSync(AUTH_BASE)) mkdirSync(AUTH_BASE, { recursive: true });
 if (!existsSync(PROFILE_PICS_DIR)) mkdirSync(PROFILE_PICS_DIR, { recursive: true });
 
 // ─── Lazy imports for Baileys (ESM) ───────────────────────────────────────────
