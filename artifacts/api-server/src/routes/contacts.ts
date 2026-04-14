@@ -209,7 +209,10 @@ router.get("/contacts/:id/profile-picture", async (req, res): Promise<void> => {
   }
 
   // 2. Try to fetch from any active WhatsApp session
-  const fetched = await waManager.refreshProfilePicFromAnySession(id, contact.number);
+  // Pass the stored JID from extraInfo (if present) so LID-based contacts use their
+  // correct @lid JID instead of incorrectly building @s.whatsapp.net from a LID number.
+  const extra = contact.extraInfo ? (() => { try { return JSON.parse(contact.extraInfo as string); } catch { return {}; } })() : {};
+  const fetched = await waManager.refreshProfilePicFromAnySession(id, contact.number, extra?.jid);
   if (fetched) {
     try {
       const buf = readFileSync(waManager.profilePicPath(id));
@@ -218,8 +221,7 @@ router.get("/contacts/:id/profile-picture", async (req, res): Promise<void> => {
     } catch { /* fall through */ }
   }
 
-  // 3. Fall back to URL stored in DB
-  const extra = contact.extraInfo ? (() => { try { return JSON.parse(contact.extraInfo as string); } catch { return {}; } })() : {};
+  // 3. Fall back to URL stored in DB (reuse `extra` parsed above)
   const picUrl = contact.profilePicUrl || extra?.profilePicUrl || extra?.profilePic;
   if (picUrl) {
     try {

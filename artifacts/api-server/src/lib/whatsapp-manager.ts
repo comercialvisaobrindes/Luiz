@@ -173,7 +173,10 @@ class WhatsappManager extends EventEmitter {
         const jidRaw: string = waContact.id || "";
         // Only individual contacts (not groups, not broadcast)
         if (!jidRaw || jidRaw.endsWith("@g.us") || jidRaw.endsWith("@broadcast")) continue;
-        const number = jidRaw.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
+        // Skip LID JIDs — they are not real phone numbers and must not be used as contact numbers.
+        // LID-based contacts store their real phone in extraInfo.jid once resolved.
+        if (jidRaw.endsWith("@lid")) continue;
+        const number = jidRaw.replace("@s.whatsapp.net", "").split(":")[0];
         if (!number) continue;
         // Update contact in DB only if name is currently just the phone number
         await db.update(contactsTable)
@@ -301,10 +304,46 @@ class WhatsappManager extends EventEmitter {
         const senderPhone = senderJid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
         const senderName = capturedMsg.pushName || senderPhone;
 
-        // Contact identifier: for groups use group JID, for individual use phone
+        // ── LID resolution ────────────────────────────────────────────────────
+        // WhatsApp's new LID system uses device-linked identifiers (e.g. 39797334794390@lid)
+        // instead of phone-based JIDs. We must resolve the LID to the real phone number
+        // to avoid: (a) creating duplicate contacts and (b) fetching wrong profile photos.
+        //
+        // Strategy:
+        // 1. Check Baileys' internal contacts store for an alternate JID
+        // 2. Check the addressingMode/key.remoteJidAlt if Baileys provides it
+        // 3. Fallback: use the LID number itself, but ALWAYS store the original @lid JID
+        //    in extraInfo so profile pics are always fetched with the correct JID.
+        const isLidJid = jid.endsWith("@lid");
+        let profilePicJid = jid; // Always use the original JID for profile pic
+        let resolvedPhone: string | null = null;
+
+        if (isLidJid && !isGroupMsg) {
+          // Try Baileys contacts store — may have the real phone JID mapped
+          const session = this.sessions.get(connectionId);
+          const waContact: any = session?.sock?.contacts?.[jid];
+          if (waContact) {
+            // In Baileys 7.x, the contact may have `id` = phone JID and `lid` = lid JID, or vice versa
+            const altId: string = waContact.id || waContact.lid || "";
+            if (altId && altId.endsWith("@s.whatsapp.net")) {
+              resolvedPhone = altId.replace("@s.whatsapp.net", "").split(":")[0];
+              profilePicJid = altId; // use phone JID for pic — more reliable
+              console.log(`[WA] ${connectionId} LID resolved: ${jid} → phone=${resolvedPhone}`);
+            }
+          }
+          // Also check key.remoteJidAlt if Baileys provides it
+          const altJid: string = (capturedMsg.key as any)?.remoteJidAlt || "";
+          if (!resolvedPhone && altJid && altJid.endsWith("@s.whatsapp.net")) {
+            resolvedPhone = altJid.replace("@s.whatsapp.net", "").split(":")[0];
+            profilePicJid = altJid;
+            console.log(`[WA] ${connectionId} LID resolved via altJid: ${jid} → phone=${resolvedPhone}`);
+          }
+        }
+
+        // Contact identifier: for groups use group JID; for individuals use phone (prefer resolved phone over LID number)
         const contactIdentifier = isGroupMsg
           ? jid // e.g. "120363418680072145@g.us"
-          : jid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0];
+          : (resolvedPhone || jid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0]);
 
         console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} group=${isGroupMsg} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
 
@@ -315,10 +354,16 @@ class WhatsappManager extends EventEmitter {
             ? (capturedMsg.pushName || `Grupo ${contactIdentifier.slice(0, 10)}`)
             : (capturedMsg.pushName || contactIdentifier);
 
+          // Store the original JID in extraInfo so profile pics always use the correct JID
+          const extraInfoObj: Record<string, string> = {
+            origin: isGroupMsg ? "WhatsApp Group" : "WhatsApp",
+            jid: profilePicJid, // original @lid or @s.whatsapp.net JID
+          };
+
           let [contact] = await db.insert(contactsTable).values({
             name: contactName,
             number: contactIdentifier,
-            extraInfo: JSON.stringify({ origin: isGroupMsg ? "WhatsApp Group" : "WhatsApp" }),
+            extraInfo: JSON.stringify(extraInfoObj),
           }).onConflictDoNothing().returning();
 
           // If nothing returned, a contact with this number already exists — fetch it
@@ -326,19 +371,29 @@ class WhatsappManager extends EventEmitter {
             [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, contactIdentifier));
             if (!contact) throw new Error(`Contact not found after upsert for ${contactIdentifier}`);
             // Update name if WhatsApp provides one AND the contact still has no real name
-            // (i.e. name equals the raw phone number — the default when pushName was missing)
             const hasRealName = contact.name && contact.name !== contactIdentifier;
             if (capturedMsg.pushName && (!hasRealName || (isGroupMsg && contact.name !== capturedMsg.pushName))) {
               await db.update(contactsTable).set({ name: capturedMsg.pushName }).where(eq(contactsTable.id, contact.id));
               contact = { ...contact, name: capturedMsg.pushName };
             }
+            // Update stored JID in extraInfo if we have a better one (e.g. resolved phone JID)
+            if (profilePicJid !== jid) {
+              try {
+                const existing = contact.extraInfo ? JSON.parse(contact.extraInfo as string) : {};
+                if (!existing.jid || existing.jid.endsWith("@lid")) {
+                  await db.update(contactsTable)
+                    .set({ extraInfo: JSON.stringify({ ...existing, jid: profilePicJid }) })
+                    .where(eq(contactsTable.id, contact.id));
+                }
+              } catch { /* ignore JSON parse errors */ }
+            }
           } else {
             // Newly created contact — fetch profile picture
-            this.fetchAndSaveProfilePic(contact.id, jid, connectionId).catch(() => {});
+            this.fetchAndSaveProfilePic(contact.id, profilePicJid, connectionId).catch(() => {});
           }
           // Refresh profile pic if we don't have a cached version yet
           if (!this.hasFreshProfilePic(contact.id)) {
-            this.fetchAndSaveProfilePic(contact.id, jid, connectionId).catch(() => {});
+            this.fetchAndSaveProfilePic(contact.id, profilePicJid, connectionId).catch(() => {});
           }
 
           // Find the best existing ticket: prefer open > pending > (skip closed)
@@ -668,9 +723,40 @@ class WhatsappManager extends EventEmitter {
     }
   }
 
-  /** Try to get profile pic using any active session. Used by contacts route. */
-  async refreshProfilePicFromAnySession(contactId: number, phoneNumber: string): Promise<boolean> {
-    const jid = phoneNumber.includes("@") ? phoneNumber : `${phoneNumber}@s.whatsapp.net`;
+  /** Try to get profile pic using any active session. Used by contacts route.
+   *
+   * @param jidOverride  If provided (from extraInfo.jid), use it directly instead of
+   *                     building a @s.whatsapp.net JID from the phone number. This is
+   *                     critical for LID-based contacts — using their LID number as a
+   *                     @s.whatsapp.net JID would accidentally fetch a random person's photo.
+   */
+  async refreshProfilePicFromAnySession(contactId: number, phoneNumber: string, jidOverride?: string): Promise<boolean> {
+    // Use the stored JID (from extraInfo) if available — this is the safest option.
+    // For LID contacts: jidOverride will be the @lid JID (or resolved @s.whatsapp.net JID).
+    // For normal contacts: jidOverride may be the @s.whatsapp.net JID.
+    // Fallback: build @s.whatsapp.net from phone number (only valid for non-LID contacts).
+    let jid: string;
+    if (jidOverride) {
+      jid = jidOverride;
+    } else if (phoneNumber.includes("@")) {
+      jid = phoneNumber;
+    } else {
+      // Only build @s.whatsapp.net if the number looks like a real phone (≤ 15 digits)
+      // LID numbers are typically 14+ chars that don't follow phone patterns.
+      // Brazilian numbers: 12-13 digits with country code; international: up to 15 digits.
+      const digits = phoneNumber.replace(/\D/g, "");
+      // Brazilian numbers (the primary use case) max out at 13 digits with country code.
+      // Standard international max is 15 digits (ITU-T E.164).
+      // WhatsApp LID numbers in the wild are 14-15 digits and don't follow phone patterns.
+      // Threshold: >= 14 digits without a stored JID hint → treat as LID to avoid fetching
+      // a completely different person's photo via @s.whatsapp.net.
+      if (digits.length >= 14) {
+        // Likely a LID number — use @lid suffix to avoid fetching wrong person's photo
+        jid = `${digits}@lid`;
+      } else {
+        jid = `${digits}@s.whatsapp.net`;
+      }
+    }
     for (const [connId] of this.sessions) {
       const ok = await this.fetchAndSaveProfilePic(contactId, jid, connId);
       if (ok) return true;
