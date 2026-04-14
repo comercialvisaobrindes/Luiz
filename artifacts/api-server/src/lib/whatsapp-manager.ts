@@ -774,6 +774,26 @@ class WhatsappManager extends EventEmitter {
     return false;
   }
 
+  /**
+   * Fetch all WhatsApp groups the connected number participates in.
+   * Returns a list of { jid, name, participantCount } from the first active session found.
+   */
+  async fetchAllGroups(): Promise<Array<{ jid: string; name: string; participantCount: number }>> {
+    for (const [, session] of this.sessions) {
+      try {
+        const groups = await session.sock.groupFetchAllParticipating();
+        return Object.values(groups).map((g: any) => ({
+          jid: g.id,
+          name: g.subject || g.id,
+          participantCount: Array.isArray(g.participants) ? g.participants.length : 0,
+        }));
+      } catch (e) {
+        console.error("[WA] fetchAllGroups error:", e);
+      }
+    }
+    return [];
+  }
+
   async restoreAllSessions(): Promise<void> {
     try {
       const connections = await db.select().from(whatsappConnectionsTable);

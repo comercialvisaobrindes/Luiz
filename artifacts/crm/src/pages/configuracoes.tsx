@@ -711,11 +711,11 @@ function SetoresSection() {
 function GruposSection() {
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [toggling, setToggling] = useState<number | null>(null);
+  const [toggling, setToggling] = useState<string | null>(null);
 
   const loadGroups = async () => {
     setLoading(true);
-    const res = await authFetch("/contacts/groups");
+    const res = await authFetch("/whatsapp/groups");
     if (res.ok) setGroups(await res.json());
     setLoading(false);
   };
@@ -723,17 +723,23 @@ function GruposSection() {
   useEffect(() => { loadGroups(); }, []);
 
   const toggle = async (group: any) => {
-    setToggling(group.id);
-    const res = await authFetch(`/contacts/${group.id}`, {
+    setToggling(group.jid);
+    const newBlocked = !group.isBlocked;
+    const res = await authFetch("/whatsapp/groups", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isBlocked: !group.isBlocked }),
+      body: JSON.stringify({ jid: group.jid, name: group.name, isBlocked: newBlocked }),
     });
     if (res.ok) {
-      setGroups(prev => prev.map(g => g.id === group.id ? { ...g, isBlocked: !g.isBlocked } : g));
+      setGroups(prev => prev.map(g =>
+        g.jid === group.jid ? { ...g, isBlocked: newBlocked } : g
+      ));
     }
     setToggling(null);
   };
+
+  const activeCount = groups.filter(g => !g.isBlocked).length;
+  const inactiveCount = groups.filter(g => g.isBlocked).length;
 
   return (
     <div className="max-w-xl space-y-6">
@@ -744,33 +750,67 @@ function GruposSection() {
         </p>
       </div>
 
+      {!loading && groups.length > 0 && (
+        <div className="flex gap-3">
+          <div className="flex-1 bg-[#1a1c1e] rounded-xl border border-white/5 p-3 text-center">
+            <p className="text-xl font-bold text-[#22c55e]">{activeCount}</p>
+            <p className="text-xs text-zinc-500 mt-0.5">Ativos</p>
+          </div>
+          <div className="flex-1 bg-[#1a1c1e] rounded-xl border border-white/5 p-3 text-center">
+            <p className="text-xl font-bold text-zinc-400">{inactiveCount}</p>
+            <p className="text-xs text-zinc-500 mt-0.5">Inativos</p>
+          </div>
+          <div className="flex-1 bg-[#1a1c1e] rounded-xl border border-white/5 p-3 text-center">
+            <p className="text-xl font-bold text-white">{groups.length}</p>
+            <p className="text-xs text-zinc-500 mt-0.5">Total</p>
+          </div>
+        </div>
+      )}
+
       <div className="bg-[#1a1c1e] rounded-xl border border-white/5 overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/5">
+          <span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">Grupos do WhatsApp</span>
+          <button onClick={loadGroups} className="text-xs text-zinc-600 hover:text-[#22c55e] transition-colors">
+            Atualizar
+          </button>
+        </div>
+
         {loading ? (
-          <div className="p-8 flex items-center justify-center">
-            <div className="h-5 w-5 border-2 border-[#22c55e]/30 border-t-[#22c55e] rounded-full animate-spin" />
+          <div className="p-10 flex flex-col items-center justify-center gap-3">
+            <div className="h-6 w-6 border-2 border-[#22c55e]/30 border-t-[#22c55e] rounded-full animate-spin" />
+            <p className="text-xs text-zinc-600">Buscando grupos do WhatsApp...</p>
           </div>
         ) : groups.length === 0 ? (
-          <div className="p-8 text-center">
-            <UsersRound className="h-8 w-8 text-zinc-700 mx-auto mb-3" />
-            <p className="text-sm text-zinc-500">Nenhum grupo detectado ainda.</p>
-            <p className="text-xs text-zinc-600 mt-1">Grupos aparecem aqui quando uma mensagem é recebida.</p>
+          <div className="p-10 text-center">
+            <UsersRound className="h-9 w-9 text-zinc-700 mx-auto mb-3" />
+            <p className="text-sm text-zinc-400">Nenhum grupo encontrado</p>
+            <p className="text-xs text-zinc-600 mt-1">
+              Certifique-se de que o WhatsApp está conectado e que você participa de grupos.
+            </p>
           </div>
         ) : (
-          <div className="divide-y divide-white/5">
+          <div className="divide-y divide-white/5 max-h-[480px] overflow-y-auto">
             {groups.map(group => (
-              <div key={group.id} className="flex items-center justify-between px-4 py-3">
+              <div key={group.jid} className="flex items-center justify-between px-4 py-3 hover:bg-white/[0.02] transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-8 w-8 rounded-full bg-[#22c55e]/10 flex items-center justify-center flex-shrink-0">
-                    <UsersRound className="h-3.5 w-3.5 text-[#22c55e]" />
+                  <div className={cn(
+                    "h-8 w-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors",
+                    group.isBlocked ? "bg-zinc-800" : "bg-[#22c55e]/10"
+                  )}>
+                    <UsersRound className={cn("h-3.5 w-3.5", group.isBlocked ? "text-zinc-600" : "text-[#22c55e]")} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm text-white truncate">{group.name}</p>
-                    <p className="text-xs text-zinc-600 truncate font-mono">{group.number}</p>
+                    <p className={cn("text-sm truncate", group.isBlocked ? "text-zinc-500" : "text-white")}>
+                      {group.name}
+                    </p>
+                    <p className="text-xs text-zinc-600 mt-0.5">
+                      {group.participantCount > 0 ? `${group.participantCount} participantes` : "Grupo"}
+                    </p>
                   </div>
                 </div>
                 <button
                   onClick={() => toggle(group)}
-                  disabled={toggling === group.id}
+                  disabled={toggling === group.jid}
                   className={cn(
                     "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex-shrink-0 ml-4",
                     !group.isBlocked
@@ -778,7 +818,7 @@ function GruposSection() {
                       : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
                   )}
                 >
-                  {toggling === group.id ? (
+                  {toggling === group.jid ? (
                     <div className="h-3.5 w-3.5 border border-current/30 border-t-current rounded-full animate-spin" />
                   ) : !group.isBlocked ? (
                     <ToggleRight className="h-4 w-4" />
@@ -799,10 +839,10 @@ function GruposSection() {
         </div>
         <div>
           <p className="text-xs font-medium text-zinc-300">Como funciona</p>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            Quando um grupo está <span className="text-[#22c55e]">Ativo</span>, suas mensagens criam e atualizam conversas normalmente.
-            Quando está <span className="text-zinc-300">Inativo</span>, as mensagens são ignoradas e nenhuma conversa é criada ou atualizada.
-            A configuração "Ignorar todos os grupos" em Geral tem prioridade sobre este filtro.
+          <p className="text-xs text-zinc-500 mt-0.5 leading-relaxed">
+            Quando um grupo está <span className="text-[#22c55e] font-medium">Ativo</span>, suas mensagens criam e atualizam conversas normalmente.
+            Quando está <span className="text-zinc-300 font-medium">Inativo</span>, as mensagens são ignoradas completamente.
+            A opção "Ignorar todos os grupos" nas configurações gerais tem prioridade sobre este filtro.
           </p>
         </div>
       </div>

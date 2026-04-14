@@ -1,6 +1,6 @@
 import { Router, IRouter } from "express";
 import { eq } from "drizzle-orm";
-import { db, whatsappConnectionsTable, ticketsTable } from "@workspace/db";
+import { db, whatsappConnectionsTable, ticketsTable, contactsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 import { waManager } from "../lib/whatsapp-manager";
 
@@ -48,6 +48,79 @@ router.delete("/whatsapp/:id", authMiddleware, async (req, res): Promise<void> =
 
   await db.delete(whatsappConnectionsTable).where(eq(whatsappConnectionsTable.id, id));
   res.sendStatus(204);
+});
+
+/**
+ * GET /whatsapp/groups
+ * Returns all groups the connected WhatsApp number participates in,
+ * merged with their blocked status from the DB (if already known).
+ * Groups not yet in DB appear with isBlocked=false by default.
+ */
+router.get("/whatsapp/groups", authMiddleware, async (_req, res): Promise<void> => {
+  // 1. Fetch live groups from Baileys
+  const liveGroups = await waManager.fetchAllGroups();
+
+  // 2. Fetch known groups from DB
+  const dbGroups = await db.select({
+    id: contactsTable.id,
+    number: contactsTable.number,
+    name: contactsTable.name,
+    isBlocked: contactsTable.isBlocked,
+  })
+    .from(contactsTable)
+    .where(eq(contactsTable.isGroup, true));
+
+  const dbByJid = new Map(dbGroups.map(g => [g.number, g]));
+
+  // 3. Merge: use live data for group info, DB for blocked status
+  const merged = liveGroups.map(g => {
+    const db = dbByJid.get(g.jid);
+    return {
+      id: db?.id ?? null,
+      jid: g.jid,
+      name: db?.name || g.name, // prefer DB name (may have been updated)
+      participantCount: g.participantCount,
+      isBlocked: db?.isBlocked ?? false, // default to active (not blocked)
+    };
+  });
+
+  // Sort: active groups first, then alphabetically
+  merged.sort((a, b) => {
+    if (a.isBlocked !== b.isBlocked) return a.isBlocked ? 1 : -1;
+    return a.name.localeCompare(b.name, "pt-BR");
+  });
+
+  res.json(merged);
+});
+
+/**
+ * PATCH /whatsapp/groups
+ * Toggle a group's blocked status. Creates the group in DB if it doesn't exist yet.
+ */
+router.patch("/whatsapp/groups", authMiddleware, async (req, res): Promise<void> => {
+  const { jid, name, isBlocked } = req.body as { jid: string; name: string; isBlocked: boolean };
+  if (!jid) { res.status(400).json({ error: "jid is required" }); return; }
+
+  // Upsert: if group already in DB, update isBlocked; otherwise create it
+  const [existing] = await db.select({ id: contactsTable.id })
+    .from(contactsTable)
+    .where(eq(contactsTable.number, jid))
+    .limit(1);
+
+  if (existing) {
+    await db.update(contactsTable)
+      .set({ isBlocked })
+      .where(eq(contactsTable.id, existing.id));
+    res.json({ id: existing.id, jid, isBlocked });
+  } else {
+    const [created] = await db.insert(contactsTable).values({
+      name: name || jid,
+      number: jid,
+      isGroup: true,
+      isBlocked,
+    }).returning();
+    res.json({ id: created.id, jid, isBlocked });
+  }
 });
 
 router.get("/whatsapp/:id/qr", authMiddleware, async (req, res): Promise<void> => {
