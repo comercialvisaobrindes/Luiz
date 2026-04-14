@@ -242,6 +242,7 @@ export default function Crm() {
   const [newColTitle, setNewColTitle] = useState("");
   const [draggingDealId, setDraggingDealId] = useState<number | null>(null);
   const [dragOverColId, setDragOverColId] = useState<number | null>(null);
+  const [openMenuColId, setOpenMenuColId] = useState<number | null>(null);
   const [, navigate] = useLocation();
   const { data: tagsData } = useListTags();
   const allTags = (tagsData as any) || [];
@@ -340,12 +341,32 @@ export default function Crm() {
                   </div>
                   <div className="flex items-center gap-0.5 flex-shrink-0">
                     <button onClick={() => setAddingToCol(col.id)} className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"><Plus className="h-3.5 w-3.5" /></button>
-                    <div className="relative group">
-                      <button className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"><MoreVertical className="h-3.5 w-3.5" /></button>
-                      <div className="absolute right-0 top-7 bg-[#111214] border border-white/10 rounded-lg shadow-xl z-10 hidden group-hover:block min-w-[130px]">
-                        <button onClick={() => { setEditingColId(col.id); setEditingColTitle(col.title); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-white/5"><Pencil className="h-3 w-3" /> Renomear</button>
-                        <button onClick={() => deleteColumn(col.id)} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-400 hover:bg-white/5"><Trash2 className="h-3 w-3" /> Excluir</button>
-                      </div>
+                    <div className="relative">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setOpenMenuColId(openMenuColId === col.id ? null : col.id); }}
+                        className="h-6 w-6 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"
+                      >
+                        <MoreVertical className="h-3.5 w-3.5" />
+                      </button>
+                      {openMenuColId === col.id && (
+                        <>
+                          <div className="fixed inset-0 z-10" onClick={() => setOpenMenuColId(null)} />
+                          <div className="absolute right-0 top-7 bg-[#111214] border border-white/10 rounded-lg shadow-xl z-20 min-w-[130px]">
+                            <button
+                              onClick={() => { setEditingColId(col.id); setEditingColTitle(col.title); setOpenMenuColId(null); }}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-white/5 rounded-t-lg"
+                            >
+                              <Pencil className="h-3 w-3" /> Renomear
+                            </button>
+                            <button
+                              onClick={() => { setOpenMenuColId(null); deleteColumn(col.id); }}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-400 hover:bg-white/5 rounded-b-lg"
+                            >
+                              <Trash2 className="h-3 w-3" /> Excluir
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
