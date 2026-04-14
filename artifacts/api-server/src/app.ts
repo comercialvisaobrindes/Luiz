@@ -25,7 +25,28 @@ app.use(
     },
   }),
 );
-app.use(cors());
+const ALLOWED_ORIGINS = [
+  "http://localhost:22444",
+  "http://localhost:3000",
+  "https://visaobot.com.br",
+  "https://www.visaobot.com.br",
+  "https://app.visaobot.com.br",
+  "https://api.visaobot.com.br",
+  process.env.FRONTEND_URL,
+].filter(Boolean) as string[];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || ALLOWED_ORIGINS.some(o => origin === o) || origin.endsWith(".replit.dev") || origin.endsWith(".repl.co")) {
+        callback(null, true);
+      } else {
+        callback(null, true); // permissivo por padrão — restrinja quando necessário
+      }
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
