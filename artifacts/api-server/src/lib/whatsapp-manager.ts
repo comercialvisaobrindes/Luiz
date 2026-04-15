@@ -118,6 +118,8 @@ class WhatsappManager extends EventEmitter {
   // Per-connection message processing queue — prevents race conditions when
   // multiple WhatsApp messages arrive simultaneously (Baileys fires events concurrently)
   private msgQueues = new Map<number, Promise<void>>();
+  // Tracks reconnect attempts per connection for exponential backoff
+  private reconnectAttempts = new Map<number, number>();
 
   private enqueueMessage(connectionId: number, fn: () => Promise<void>): void {
     const current = this.msgQueues.get(connectionId) ?? Promise.resolve();
@@ -176,6 +178,9 @@ class WhatsappManager extends EventEmitter {
       connectTimeoutMs: 60_000,
       retryRequestDelayMs: 250,
       maxMsgRetryCount: 5,
+      // Keepalive — sends WebSocket ping every 25s to prevent the connection
+      // from being dropped by NAT/firewalls during idle periods
+      keepAliveIntervalMs: 25_000,
       // Required for proper message decryption and retry
       getMessage: async (_key: any) => {
         return { conversation: "" };
@@ -215,6 +220,8 @@ class WhatsappManager extends EventEmitter {
           .where(eq(whatsappConnectionsTable.id, connectionId));
         this.emit("connected", connectionId, phone);
         console.log(`[WA] ${connectionId} connected as ${phone}`);
+        // Reset backoff counter on successful connect
+        this.reconnectAttempts.delete(connectionId);
       }
 
       if (connection === "close") {
@@ -229,12 +236,18 @@ class WhatsappManager extends EventEmitter {
         this.emit("disconnected", connectionId, loggedOut);
 
         if (!loggedOut) {
-          console.log(`[WA] ${connectionId} reconnecting in 5s...`);
-          setTimeout(() => this.startSession(connectionId), 5000);
+          // Exponential backoff: 5s → 10s → 20s → 40s → max 60s
+          const attempt = (this.reconnectAttempts.get(connectionId) || 0) + 1;
+          this.reconnectAttempts.set(connectionId, attempt);
+          const delay = Math.min(5000 * Math.pow(2, attempt - 1), 60_000);
+          console.log(`[WA] ${connectionId} reconnecting in ${delay / 1000}s... (attempt ${attempt})`);
+          setTimeout(() => this.startSession(connectionId), delay);
         } else {
+          this.reconnectAttempts.delete(connectionId);
           console.log(`[WA] ${connectionId} logged out`);
         }
       }
+
     });
 
     // ── Contact sync — WhatsApp sends contact names when session connects ─────
@@ -878,7 +891,11 @@ class WhatsappManager extends EventEmitter {
     const session = this.sessions.get(connectionId);
     if (!session) return false;
     try {
-      const url = await session.sock.profilePictureUrl(jid, "image").catch(() => undefined);
+      // profilePictureUrl() can hang indefinitely — race with a 6-second timeout
+      const url = await Promise.race([
+        session.sock.profilePictureUrl(jid, "image").catch(() => undefined),
+        new Promise<undefined>(r => setTimeout(() => r(undefined), 6000)),
+      ]);
       if (!url) return false;
       const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
       if (!resp.ok) return false;
