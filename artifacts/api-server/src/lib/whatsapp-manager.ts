@@ -120,6 +120,24 @@ class WhatsappManager extends EventEmitter {
   private msgQueues = new Map<number, Promise<void>>();
   // Tracks reconnect attempts per connection for exponential backoff
   private reconnectAttempts = new Map<number, number>();
+  // Cache group subjects (group JID → subject string) to avoid repeated groupMetadata() calls
+  private groupSubjectCache = new Map<string, string>();
+
+  /** Resolve a group's display name from Baileys metadata, with timeout + cache. */
+  private async getGroupSubject(sock: any, groupJid: string): Promise<string | null> {
+    if (this.groupSubjectCache.has(groupJid)) return this.groupSubjectCache.get(groupJid)!;
+    try {
+      const meta = await Promise.race([
+        sock.groupMetadata(groupJid),
+        new Promise<null>(r => setTimeout(() => r(null), 5000)),
+      ]);
+      if (!meta || !meta.subject) return null;
+      this.groupSubjectCache.set(groupJid, meta.subject);
+      return meta.subject as string;
+    } catch {
+      return null;
+    }
+  }
 
   private enqueueMessage(connectionId: number, fn: () => Promise<void>): void {
     const current = this.msgQueues.get(connectionId) ?? Promise.resolve();
@@ -222,6 +240,29 @@ class WhatsappManager extends EventEmitter {
         console.log(`[WA] ${connectionId} connected as ${phone}`);
         // Reset backoff counter on successful connect
         this.reconnectAttempts.delete(connectionId);
+
+        // Fix existing group contacts whose name is the raw JID (e.g. "120363...@g.us")
+        // Run in background after a short delay so the session is fully ready
+        setTimeout(async () => {
+          try {
+            const badGroups = await db.select({ id: contactsTable.id, number: contactsTable.number, name: contactsTable.name })
+              .from(contactsTable)
+              .where(eq(contactsTable.isGroup, true));
+            for (const g of badGroups) {
+              const nameIsJid = g.name?.endsWith("@g.us");
+              const nameIsPlaceholder = g.name?.startsWith("Grupo ");
+              const nameIsEmpty = !g.name;
+              if (!nameIsJid && !nameIsPlaceholder && !nameIsEmpty) continue;
+              const subject = await this.getGroupSubject(sock, g.number);
+              if (subject) {
+                await db.update(contactsTable).set({ name: subject }).where(eq(contactsTable.id, g.id));
+                console.log(`[WA] ${connectionId} fixed group name: ${g.number} → "${subject}"`);
+              }
+            }
+          } catch (e) {
+            console.error(`[WA] ${connectionId} error fixing group names:`, e);
+          }
+        }, 8000);
       }
 
       if (connection === "close") {
@@ -468,8 +509,17 @@ class WhatsappManager extends EventEmitter {
         try {
           // Upsert contact atomically — avoids race condition when two messages arrive
           // simultaneously for a new contact (INSERT ON CONFLICT DO NOTHING is atomic)
+
+          // For groups: fetch real group subject from Baileys metadata (cached after first call).
+          // pushName in group messages is the SENDER's name, NOT the group name.
+          // For individuals: pushName is the contact's WhatsApp display name.
+          let groupSubject: string | null = null;
+          if (isGroupMsg) {
+            const session = this.sessions.get(connectionId);
+            if (session) groupSubject = await this.getGroupSubject(session.sock, jid);
+          }
           const contactName = isGroupMsg
-            ? (capturedMsg.pushName || `Grupo ${contactIdentifier.slice(0, 10)}`)
+            ? (groupSubject || `Grupo ${contactIdentifier.slice(0, 10)}`)
             : (capturedMsg.pushName || contactIdentifier);
 
           // Store the original JID in extraInfo so profile pics always use the correct JID
@@ -489,9 +539,19 @@ class WhatsappManager extends EventEmitter {
           if (!contact) {
             [contact] = await db.select().from(contactsTable).where(eq(contactsTable.number, contactIdentifier));
             if (!contact) throw new Error(`Contact not found after upsert for ${contactIdentifier}`);
-            // Update name if WhatsApp provides one AND the contact still has no real name
-            const hasRealName = contact.name && contact.name !== contactIdentifier;
-            if (capturedMsg.pushName && (!hasRealName || (isGroupMsg && contact.name !== capturedMsg.pushName))) {
+            // For groups: update name if we have a real subject and the stored name looks like a JID or placeholder
+            if (isGroupMsg && groupSubject) {
+              const nameIsJid = contact.name?.endsWith("@g.us");
+              const nameIsPlaceholder = contact.name?.startsWith("Grupo ");
+              const nameIsEmpty = !contact.name;
+              if (nameIsJid || nameIsPlaceholder || nameIsEmpty) {
+                await db.update(contactsTable).set({ name: groupSubject }).where(eq(contactsTable.id, contact.id));
+                contact = { ...contact, name: groupSubject };
+              }
+            }
+            // For individuals: update name if WhatsApp provides pushName and there's no real name yet
+            const hasRealName = !isGroupMsg && contact.name && contact.name !== contactIdentifier;
+            if (!isGroupMsg && capturedMsg.pushName && !hasRealName) {
               await db.update(contactsTable).set({ name: capturedMsg.pushName }).where(eq(contactsTable.id, contact.id));
               contact = { ...contact, name: capturedMsg.pushName };
             }

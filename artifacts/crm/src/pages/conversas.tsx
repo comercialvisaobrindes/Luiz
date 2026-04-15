@@ -87,12 +87,23 @@ function ImageLightbox({ src, onClose }: { src: string; onClose: () => void }) {
   );
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Returns a clean display name for a ticket contact.
+ *  If the stored name still looks like a raw WhatsApp JID (e.g. "1203...@g.us")
+ *  it strips the @suffix so agents see a readable string while the backend fixes it. */
+function ticketDisplayName(ticket: any): string {
+  const raw: string = ticket.contact?.name || "";
+  // Strip WhatsApp JID suffixes that sometimes leak as contact names
+  const cleaned = raw.replace(/@s\.whatsapp\.net$/, "").replace(/@g\.us$/, "").replace(/@lid$/, "").trim();
+  if (ticket.isGroup) return cleaned || `Grupo #${ticket.id}`;
+  return cleaned || ticket.contact?.number || `#${ticket.id}`;
+}
+
 // ─── Spy Modal ────────────────────────────────────────────────────────────────
 function SpyModal({ ticket, onClose }: { ticket: any; onClose: () => void }) {
   const bottomRef = useRef<HTMLDivElement>(null);
-  const name = ticket.isGroup
-    ? (ticket.contact?.name || `Grupo #${ticket.id}`)
-    : (ticket.contact?.name || ticket.contact?.number || `#${ticket.id}`);
+  const name = ticketDisplayName(ticket);
 
   // Fetch all messages, polling every 5s — does NOT call mark-read
   const { data: messagesData, isLoading } = useQuery({
@@ -1584,7 +1595,7 @@ export default function Conversas() {
             </div>
           ) : filtered.map((ticket: any) => {
             const isGroup = ticket.isGroup;
-            const name = isGroup ? (ticket.contact?.name || `Grupo #${ticket.id}`) : (ticket.contact?.name || ticket.contact?.number || `#${ticket.id}`);
+            const name = ticketDisplayName(ticket);
             const isSelected = selectedId === ticket.id;
             const unread = ticket.unreadMessages > 0;
             const isPending = ticket.status === "pending";
@@ -1671,7 +1682,7 @@ export default function Conversas() {
                 <ContactAvatar contactId={selectedTicket.contact?.id} name={selectedTicket.contact?.name || "#"} />
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {selectedTicket.isGroup ? (selectedTicket.contact?.name || `Grupo #${selectedTicket.id}`) : (selectedTicket.contact?.name || selectedTicket.contact?.number || `Ticket #${selectedTicket.id}`)}
+                    {ticketDisplayName(selectedTicket)}
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-zinc-500">{selectedTicket.contact?.number}</span>
