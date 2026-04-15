@@ -255,18 +255,39 @@ class WhatsappManager extends EventEmitter {
     sock.ev.on("contacts.upsert", async (contacts: any[]) => {
       if (!Array.isArray(contacts) || contacts.length === 0) return;
       console.log(`[WA] ${connectionId} contacts.upsert count=${contacts.length}`);
+
+      // The session owner's own JID and pushname — used to filter out a Baileys quirk where
+      // the owner's name leaks into other contacts during the initial bulk sync.
+      const selfJid = sock.user?.id?.split(":")[0]?.split("@")[0] || null;
+      const selfName: string | undefined = sock.user?.name || sock.user?.verifiedName;
+
       for (const waContact of contacts) {
-        const name: string | undefined = waContact.notify || waContact.name || waContact.verifiedName;
-        if (!name) continue;
         const jidRaw: string = waContact.id || "";
         // Only individual contacts (not groups, not broadcast)
         if (!jidRaw || jidRaw.endsWith("@g.us") || jidRaw.endsWith("@broadcast")) continue;
-        // Skip LID JIDs — they are not real phone numbers and must not be used as contact numbers.
-        // LID-based contacts store their real phone in extraInfo.jid once resolved.
+        // Skip LID JIDs
         if (jidRaw.endsWith("@lid")) continue;
         const number = jidRaw.replace("@s.whatsapp.net", "").split(":")[0];
         if (!number) continue;
-        // Update contact in DB only if name is currently just the phone number
+
+        // Skip the self contact (session owner's own number)
+        if (selfJid && number === selfJid) continue;
+
+        // Priority: address-book name > verifiedName (business) — NOT notify.
+        // The `notify` field (WhatsApp pushname) is unreliable in bulk contacts.upsert:
+        // Baileys often propagates the session owner's own pushname to many contacts
+        // in the initial sync batch, causing all of them to get the owner's name.
+        // Real-time pushnames arrive via message.pushName and are handled in messages.upsert.
+        const name: string | undefined = waContact.name || waContact.verifiedName;
+        if (!name) continue;
+
+        // Extra safety: never apply the session owner's own name to another contact
+        if (selfName && name === selfName) {
+          console.log(`[WA] ${connectionId} contacts.upsert skip: name="${name}" matches session owner — possible Baileys propagation bug`);
+          continue;
+        }
+
+        // Update contact in DB only if name is currently just the phone number (never overwrite a real name)
         await db.update(contactsTable)
           .set({ name })
           .where(and(eq(contactsTable.number, number), eq(contactsTable.name, number)));
