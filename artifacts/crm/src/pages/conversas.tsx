@@ -66,7 +66,10 @@ function ContactAvatar({ contactId, name, size = "md", unread = false }: { conta
     );
   }
   return (
-    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-white", sz, unread ? "bg-[#22c55e]/55" : "bg-[#22c55e]/30")}>
+    <div
+      className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-white bg-gradient-to-br", sz, unread ? "from-[#22c55e] to-[#15803d]" : "from-[#22c55e]/35 to-[#15803d]/45")}
+      style={unread ? { boxShadow: "0 0 8px rgba(34,197,94,0.35)" } : undefined}
+    >
       {name.charAt(0).toUpperCase()}
     </div>
   );
