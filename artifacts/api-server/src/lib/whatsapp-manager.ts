@@ -84,9 +84,9 @@ import { broadcast } from "./sse";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Persistent storage — survives server restarts (workspace directory is persistent)
-// process.cwd() = /home/runner/workspace/artifacts/api-server when running
-const AUTH_BASE = path.resolve(process.cwd(), "../../.wa-sessions");
-const PROFILE_PICS_DIR = path.resolve(process.cwd(), "../../.wa-profile-pics");
+// In production: process.cwd() = /home/runner/workspace (monorepo root)
+const AUTH_BASE = process.env.WA_SESSIONS_PATH || path.resolve(process.cwd(), ".wa-sessions");
+const PROFILE_PICS_DIR = process.env.WA_PICS_PATH || path.resolve(process.cwd(), ".wa-profile-pics");
 
 if (!existsSync(AUTH_BASE)) mkdirSync(AUTH_BASE, { recursive: true });
 if (!existsSync(PROFILE_PICS_DIR)) mkdirSync(PROFILE_PICS_DIR, { recursive: true });
