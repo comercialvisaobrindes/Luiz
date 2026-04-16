@@ -1,5 +1,5 @@
-import { useState, useMemo } from "react";
-import { Calendar, Plus, X, Clock, User, CheckCircle2, AlertCircle, XCircle, ChevronLeft, ChevronRight, List, LayoutGrid } from "lucide-react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { Calendar, Plus, X, Clock, User, CheckCircle2, AlertCircle, XCircle, ChevronLeft, ChevronRight, List, LayoutGrid, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useListContacts, useListUsers, useGetMe } from "@workspace/api-client-react";
 
@@ -28,6 +28,95 @@ const STATUS_CONFIG = {
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
+function ContactSearch({ contacts, value, onChange }: { contacts: any[]; value: number | null; onChange: (id: number | null, name: string) => void }) {
+  const selected = contacts.find((c: any) => c.id === value);
+  const [query, setQuery] = useState(selected ? (selected.name || selected.number) : "");
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return contacts.slice(0, 50);
+    return contacts.filter((c: any) => {
+      const name = (c.name || "").toLowerCase();
+      const num = (c.number || "").toLowerCase();
+      return name.includes(q) || num.includes(q);
+    }).slice(0, 50);
+  }, [contacts, query]);
+
+  const handleSelect = (c: any) => {
+    setQuery(c.name || c.number);
+    onChange(c.id, c.name || c.number);
+    setOpen(false);
+  };
+
+  const handleClear = () => {
+    setQuery("");
+    onChange(null, "");
+    setOpen(false);
+  };
+
+  return (
+    <div ref={ref} className="relative">
+      <div className={cn("flex items-center gap-2 bg-[#111214] border rounded-lg px-3 py-2.5 transition-colors", open ? "border-[#22c55e]/50" : "border-white/5")}>
+        <User className="h-3.5 w-3.5 text-zinc-500 flex-shrink-0" />
+        <input
+          className="bg-transparent text-sm text-zinc-300 placeholder:text-zinc-600 outline-none flex-1 min-w-0"
+          placeholder="Buscar contato pelo nome ou telefone..."
+          value={query}
+          onChange={e => { setQuery(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+        />
+        {value !== null && (
+          <button onClick={handleClear} className="text-zinc-600 hover:text-zinc-300 flex-shrink-0">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {!value && <Search className="h-3.5 w-3.5 text-zinc-600 flex-shrink-0 pointer-events-none" />}
+      </div>
+
+      {open && (
+        <div className="absolute top-full left-0 right-0 mt-1 z-50 bg-[#1a1c1e] border border-white/10 rounded-xl shadow-2xl max-h-[220px] overflow-y-auto">
+          <button
+            onMouseDown={e => { e.preventDefault(); handleClear(); }}
+            className="w-full flex items-center px-3 py-2.5 text-sm text-zinc-500 hover:bg-white/5 transition-colors border-b border-white/5"
+          >
+            Sem contato vinculado
+          </button>
+          {filtered.length === 0 && (
+            <div className="px-3 py-3 text-xs text-zinc-600 text-center">Nenhum contato encontrado</div>
+          )}
+          {filtered.map((c: any) => (
+            <button
+              key={c.id}
+              onMouseDown={e => { e.preventDefault(); handleSelect(c); }}
+              className={cn(
+                "w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-left hover:bg-white/5 transition-colors",
+                value === c.id && "bg-[#22c55e]/10"
+              )}
+            >
+              <div className="h-6 w-6 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] text-xs font-bold flex-shrink-0">
+                {(c.name || c.number || "?").charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                {c.name && <div className="text-zinc-200 truncate font-medium text-xs">{c.name}</div>}
+                <div className={cn("truncate text-[11px]", c.name ? "text-zinc-500" : "text-zinc-300")}>{c.number}</div>
+              </div>
+              {value === c.id && <div className="h-1.5 w-1.5 rounded-full bg-[#22c55e] flex-shrink-0" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AppModal({ appointment, onClose, onUpdate, onDelete, contacts }: { appointment: Partial<Appointment>; onClose: () => void; onUpdate: (a: Appointment) => void; onDelete?: (id: number) => void; contacts: any[] }) {
   const [form, setForm] = useState({
     title: appointment.title || "",
@@ -35,16 +124,16 @@ function AppModal({ appointment, onClose, onUpdate, onDelete, contacts }: { appo
     date: appointment.date || "",
     time: appointment.time || "",
     contactId: appointment.contactId || null as number | null,
+    contactName: appointment.contactName || "",
     status: appointment.status || "pendente" as AppStatus,
   });
 
   const handleSave = () => {
     if (!form.title.trim()) return;
-    const contact = contacts.find((c: any) => c.id === form.contactId);
     onUpdate({
       ...appointment,
       ...form,
-      contactName: contact?.name || contact?.number || "Sem contato",
+      contactName: form.contactName || "Sem contato",
       id: appointment.id || Date.now(),
       userId: appointment.userId || 1,
       createdAt: appointment.createdAt || new Date().toISOString(),
@@ -65,20 +154,20 @@ function AppModal({ appointment, onClose, onUpdate, onDelete, contacts }: { appo
           <div className="flex gap-3">
             <div className="flex-1 flex items-center gap-2 bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5">
               <Calendar className="h-3.5 w-3.5 text-zinc-500" />
-              <input type="date" className="bg-transparent text-sm text-zinc-300 outline-none w-full" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
+              <input type="date" className="bg-transparent text-sm text-zinc-300 outline-none w-full [color-scheme:dark]" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
             </div>
             <div className="w-36 flex items-center gap-2 bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5">
               <Clock className="h-3.5 w-3.5 text-zinc-500" />
-              <input type="time" className="bg-transparent text-sm text-zinc-300 outline-none w-full" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} />
+              <input type="time" className="bg-transparent text-sm text-zinc-300 outline-none w-full [color-scheme:dark]" value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} />
             </div>
           </div>
-          <div className="flex items-center gap-2 bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5">
-            <User className="h-3.5 w-3.5 text-zinc-500 flex-shrink-0" />
-            <select className="bg-transparent text-sm text-zinc-300 outline-none w-full" value={form.contactId ?? ""} onChange={e => setForm({ ...form, contactId: e.target.value ? Number(e.target.value) : null })}>
-              <option value="">Sem contato vinculado</option>
-              {contacts.map((c: any) => <option key={c.id} value={c.id}>{c.name || c.number}</option>)}
-            </select>
-          </div>
+
+          <ContactSearch
+            contacts={contacts}
+            value={form.contactId}
+            onChange={(id, name) => setForm({ ...form, contactId: id, contactName: name })}
+          />
+
           {appointment.id && (
             <div className="flex items-center gap-2 bg-[#111214] border border-white/5 rounded-lg px-3 py-2.5">
               <select className="bg-transparent text-sm text-zinc-300 outline-none w-full" value={form.status} onChange={e => setForm({ ...form, status: e.target.value as AppStatus })}>
