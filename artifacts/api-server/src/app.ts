@@ -67,7 +67,7 @@ if (process.env.NODE_ENV === "production") {
   if (crmDist) {
     logger.info({ crmDist }, "Serving CRM static files");
     app.use(express.static(crmDist));
-    app.get("*", (_req, res) => {
+    app.get(/.*/, (_req, res) => {
       res.sendFile(path.join(crmDist, "index.html"));
     });
   } else {
