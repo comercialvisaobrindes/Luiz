@@ -66,7 +66,7 @@ function ContactAvatar({ contactId, name, size = "md", unread = false }: { conta
     );
   }
   return (
-    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-white", sz, unread ? "bg-[#16a34a]" : "bg-[#166534]")}>
+    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-white", sz, unread ? "bg-[#22c55e]/55" : "bg-[#22c55e]/30")}>
       {name.charAt(0).toUpperCase()}
     </div>
   );
