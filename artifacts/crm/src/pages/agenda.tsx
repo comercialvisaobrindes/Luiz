@@ -284,29 +284,6 @@ function CalendarView({ appointments, onDayClick, onAppClick }: { appointments: 
   );
 }
 
-const CRM_OFFSET = 10_000_000;
-
-function crmActivityToAppointment(act: any): Appointment | null {
-  if (!act.scheduledAt) return null;
-  const dt = new Date(act.scheduledAt);
-  const date = dt.toISOString().split("T")[0];
-  const time = dt.toTimeString().slice(0, 5);
-  const typeLabels: Record<string, string> = { lembrete: "Lembrete", reuniao: "Reunião", ligacao: "Ligação", email: "Email", tarefa: "Tarefa" };
-  return {
-    id: CRM_OFFSET + act.id,
-    title: act.subject || typeLabels[act.type] || act.type,
-    description: `[CRM] ${typeLabels[act.type] || act.type}${act.duration ? ` · ${act.duration}` : ""}`,
-    date,
-    time,
-    contactId: null,
-    contactName: act.assignedTo || "",
-    status: act.completedAt ? "concluido" : "pendente",
-    userId: act.assignedUserId || 1,
-    createdAt: act.createdAt,
-    sourceCrm: true,
-  };
-}
-
 export default function Agenda() {
   const [viewMode, setViewMode] = useState<ViewMode>("calendar");
   const [statusFilter, setStatusFilter] = useState<AppStatus | "todos">("todos");
@@ -314,7 +291,6 @@ export default function Agenda() {
   const [editingApp, setEditingApp] = useState<Partial<Appointment> | null>(null);
   const [newDate, setNewDate] = useState("");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [crmActivities, setCrmActivities] = useState<Appointment[]>([]);
   const [userFilter, setUserFilter] = useState<number | "all">("all");
 
   const { data: contactsData } = useListContacts({ pageNumber: "1" } as any);
@@ -333,17 +309,12 @@ export default function Agenda() {
         ...a,
         status: a.status === "pending" ? "pendente" : a.status === "done" ? "concluido" : a.status === "cancelled" ? "cancelado" : a.status,
         contactName: a.contactName || "",
+        sourceCrm: !!a.crmActivityId,
       })));
-    }).catch(() => {});
-    authFetch("/crm/activities/scheduled").then((data: any) => {
-      const list = Array.isArray(data) ? data : [];
-      setCrmActivities(list.map(crmActivityToAppointment).filter(Boolean) as Appointment[]);
     }).catch(() => {});
   }, []);
 
-  const allItems = [...appointments, ...crmActivities];
-
-  const filtered = allItems.filter(a => {
+  const filtered = appointments.filter(a => {
     if (statusFilter !== "todos" && a.status !== statusFilter) return false;
     if (isAdmin && userFilter !== "all" && a.userId !== userFilter) return false;
     if (!isAdmin && me && a.userId !== me?.id) return false;

@@ -1,7 +1,29 @@
 import { Router, IRouter } from "express";
 import { eq, asc, desc, isNotNull } from "drizzle-orm";
-import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, crmDealActivitiesTable, tagsTable, usersTable } from "@workspace/db";
+import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, crmDealActivitiesTable, tagsTable, usersTable, appointmentsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
+
+const CRM_TYPE_LABELS: Record<string, string> = {
+  lembrete: "Lembrete", reuniao: "Reunião", ligacao: "Ligação", email: "Email", tarefa: "Tarefa",
+};
+
+function activityToAppointmentData(act: { id: number; type: string; subject: string; scheduledAt: Date | null; duration: string; assignedUserId: number | null; completedAt: Date | null }, deal: { contactName: string; contactId: number | null }) {
+  const typeLabel = CRM_TYPE_LABELS[act.type] || act.type;
+  const title = act.subject ? `${typeLabel}: ${act.subject}` : typeLabel;
+  const description = `[CRM] ${deal.contactName}${act.duration ? ` · ${act.duration}` : ""}`;
+  let date: string;
+  let time: string;
+  if (act.scheduledAt) {
+    const dt = act.scheduledAt;
+    date = dt.toISOString().split("T")[0];
+    time = dt.toTimeString().slice(0, 5);
+  } else {
+    date = new Date().toISOString().split("T")[0];
+    time = "00:00";
+  }
+  const status = act.completedAt ? "done" : "pending";
+  return { title, description, date, time, status, userId: act.assignedUserId, contactId: deal.contactId, crmActivityId: act.id };
+}
 
 async function isAdmin(userId: number): Promise<boolean> {
   const [u] = await db.select({ profile: usersTable.profile }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
@@ -215,6 +237,16 @@ router.post("/crm/deals/:id/activities", authMiddleware, async (req, res): Promi
     scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
     duration: duration || "",
   }).returning();
+
+  // Auto-create Agenda appointment for the assigned user
+  if (resolvedUserId) {
+    const [deal] = await db.select({ contactName: crmDealsTable.contactName, contactId: crmDealsTable.contactId }).from(crmDealsTable).where(eq(crmDealsTable.id, dealId));
+    if (deal) {
+      const apptData = activityToAppointmentData({ ...activity, scheduledAt: activity.scheduledAt ? new Date(activity.scheduledAt as any) : null, completedAt: null }, deal);
+      await db.insert(appointmentsTable).values(apptData).onConflictDoNothing();
+    }
+  }
+
   res.status(201).json(activity);
 });
 
@@ -244,12 +276,25 @@ router.patch("/crm/activities/:id", authMiddleware, async (req, res): Promise<vo
   }
   const [updated] = await db.update(crmDealActivitiesTable).set(updates).where(eq(crmDealActivitiesTable.id, id)).returning();
   if (!updated) { res.status(404).json({ error: "Atividade não encontrada" }); return; }
+
+  // Sync linked appointment
+  try {
+    const [deal] = await db.select({ contactName: crmDealsTable.contactName, contactId: crmDealsTable.contactId }).from(crmDealsTable).where(eq(crmDealsTable.id, updated.dealId));
+    if (deal) {
+      const apptData = activityToAppointmentData({ ...updated, scheduledAt: updated.scheduledAt ? new Date(updated.scheduledAt as any) : null, completedAt: updated.completedAt ? new Date(updated.completedAt as any) : null }, deal);
+      const { crmActivityId: _, ...apptUpdates } = apptData;
+      await db.update(appointmentsTable).set(apptUpdates).where(eq(appointmentsTable.crmActivityId, id));
+    }
+  } catch { /* non-critical */ }
+
   res.json(updated);
 });
 
 // DELETE /crm/activities/:id
 router.delete("/crm/activities/:id", authMiddleware, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
+  // Remove linked appointment first
+  await db.delete(appointmentsTable).where(eq(appointmentsTable.crmActivityId, id));
   const [deleted] = await db.delete(crmDealActivitiesTable).where(eq(crmDealActivitiesTable.id, id)).returning();
   if (!deleted) { res.status(404).json({ error: "Atividade não encontrada" }); return; }
   res.sendStatus(204);

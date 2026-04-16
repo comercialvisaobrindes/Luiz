@@ -11,5 +11,6 @@ export const appointmentsTable = pgTable("appointments", {
   contactId: integer("contact_id").references(() => contactsTable.id, { onDelete: "cascade" }),
   userId: integer("user_id").references(() => usersTable.id, { onDelete: "set null" }),
   status: text("status").notNull().default("pending"), // pending, done, cancelled
+  crmActivityId: integer("crm_activity_id"), // linked CRM activity if any
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
