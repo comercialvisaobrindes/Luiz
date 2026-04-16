@@ -40,6 +40,7 @@ type DealActivity = {
   type: string;
   subject: string;
   assignedTo: string;
+  assignedUserId: number | null;
   scheduledAt: string | null;
   duration: string;
   completedAt: string | null;
@@ -73,12 +74,24 @@ function timeSinceActivity(dateStr: string) {
 function ActivitiesTab({ deal }: { deal: Deal }) {
   const [actType, setActType] = useState("lembrete");
   const [subject, setSubject] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
+  const [assignedUserId, setAssignedUserId] = useState<number | null>(null);
   const [scheduledAt, setScheduledAt] = useState("");
   const [duration, setDuration] = useState("");
   const [saving, setSaving] = useState(false);
   const [activities, setActivities] = useState<DealActivity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [me, setMe] = useState<{ id: number; name: string; profile: string } | null>(null);
+  const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
+
+  useEffect(() => {
+    authFetch("/me").then((data: any) => {
+      setMe(data);
+      if (data?.profile !== "admin") setAssignedUserId(data.id);
+    }).catch(() => {});
+    authFetch("/users").then((data: any) => {
+      setUsers(Array.isArray(data) ? data : []);
+    }).catch(() => {});
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -100,9 +113,10 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
     try {
       await authFetch(`/crm/deals/${deal.id}/activities`, {
         method: "POST",
-        body: JSON.stringify({ type: actType, subject, assignedTo, scheduledAt: scheduledAt || null, duration }),
+        body: JSON.stringify({ type: actType, subject, assignedUserId, scheduledAt: scheduledAt || null, duration }),
       });
-      setSubject(""); setAssignedTo(""); setScheduledAt(""); setDuration(""); setActType("lembrete");
+      setSubject(""); setScheduledAt(""); setDuration(""); setActType("lembrete");
+      if (me?.profile === "admin") setAssignedUserId(null);
       await load();
     } finally {
       setSaving(false);
@@ -211,12 +225,22 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
           </div>
           <div>
             <div className="text-[11px] text-zinc-400 mb-1">Responsável</div>
-            <input
-              className="w-full bg-transparent border border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/50"
-              placeholder="Responsável"
-              value={assignedTo}
-              onChange={e => setAssignedTo(e.target.value)}
-            />
+            {me?.profile === "admin" ? (
+              <select
+                className="w-full bg-[#0d0f10] border border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#22c55e]/50 appearance-none"
+                value={assignedUserId ?? ""}
+                onChange={e => setAssignedUserId(e.target.value ? Number(e.target.value) : null)}
+              >
+                <option value="">Selecionar usuário...</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </select>
+            ) : (
+              <div className="w-full bg-[#0d0f10]/60 border border-white/5 rounded-lg px-3 py-2 text-sm text-zinc-400 select-none">
+                {me?.name || "—"}
+              </div>
+            )}
           </div>
           <div>
             <div className="text-[11px] text-zinc-400 mb-1">Assunto</div>

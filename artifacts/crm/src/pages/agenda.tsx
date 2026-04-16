@@ -1,7 +1,18 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { Calendar, Plus, X, Clock, User, CheckCircle2, AlertCircle, XCircle, ChevronLeft, ChevronRight, List, LayoutGrid, Search } from "lucide-react";
+import { Calendar, Plus, X, Clock, User, CheckCircle2, AlertCircle, XCircle, ChevronLeft, ChevronRight, List, LayoutGrid, Search, Briefcase } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useListContacts, useListUsers, useGetMe } from "@workspace/api-client-react";
+
+const TOKEN = () => localStorage.getItem("crm_token") || "";
+const API = (p: string) => `/api${p}`;
+async function authFetch(path: string, init: RequestInit = {}) {
+  const res = await fetch(API(path), {
+    ...init,
+    headers: { Authorization: `Bearer ${TOKEN()}`, "Content-Type": "application/json", ...(init.headers || {}) },
+  });
+  if (res.status === 204) return null;
+  return res.json();
+}
 
 type AppStatus = "pendente" | "concluido" | "cancelado";
 type ViewMode = "calendar" | "list";
@@ -17,6 +28,7 @@ interface Appointment {
   status: AppStatus;
   userId: number;
   createdAt: string;
+  sourceCrm?: boolean;
 }
 
 const STATUS_CONFIG = {
@@ -272,6 +284,29 @@ function CalendarView({ appointments, onDayClick, onAppClick }: { appointments: 
   );
 }
 
+const CRM_OFFSET = 10_000_000;
+
+function crmActivityToAppointment(act: any): Appointment | null {
+  if (!act.scheduledAt) return null;
+  const dt = new Date(act.scheduledAt);
+  const date = dt.toISOString().split("T")[0];
+  const time = dt.toTimeString().slice(0, 5);
+  const typeLabels: Record<string, string> = { lembrete: "Lembrete", reuniao: "Reunião", ligacao: "Ligação", email: "Email", tarefa: "Tarefa" };
+  return {
+    id: CRM_OFFSET + act.id,
+    title: act.subject || typeLabels[act.type] || act.type,
+    description: `[CRM] ${typeLabels[act.type] || act.type}${act.duration ? ` · ${act.duration}` : ""}`,
+    date,
+    time,
+    contactId: null,
+    contactName: act.assignedTo || "",
+    status: act.completedAt ? "concluido" : "pendente",
+    userId: act.assignedUserId || 1,
+    createdAt: act.createdAt,
+    sourceCrm: true,
+  };
+}
+
 export default function Agenda() {
   const [viewMode, setViewMode] = useState<ViewMode>("calendar");
   const [statusFilter, setStatusFilter] = useState<AppStatus | "todos">("todos");
@@ -279,6 +314,7 @@ export default function Agenda() {
   const [editingApp, setEditingApp] = useState<Partial<Appointment> | null>(null);
   const [newDate, setNewDate] = useState("");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [crmActivities, setCrmActivities] = useState<Appointment[]>([]);
   const [userFilter, setUserFilter] = useState<number | "all">("all");
 
   const { data: contactsData } = useListContacts({ pageNumber: "1" } as any);
@@ -290,22 +326,54 @@ export default function Agenda() {
   const users = ((usersData as any) || []) as any[];
   const isAdmin = me?.profile === "admin";
 
-  const filtered = appointments.filter(a => {
+  useEffect(() => {
+    authFetch("/appointments").then((data: any) => {
+      const list = Array.isArray(data) ? data : [];
+      setAppointments(list.map((a: any) => ({
+        ...a,
+        status: a.status === "pending" ? "pendente" : a.status === "done" ? "concluido" : a.status === "cancelled" ? "cancelado" : a.status,
+        contactName: a.contactName || "",
+      })));
+    }).catch(() => {});
+    authFetch("/crm/activities/scheduled").then((data: any) => {
+      const list = Array.isArray(data) ? data : [];
+      setCrmActivities(list.map(crmActivityToAppointment).filter(Boolean) as Appointment[]);
+    }).catch(() => {});
+  }, []);
+
+  const allItems = [...appointments, ...crmActivities];
+
+  const filtered = allItems.filter(a => {
     if (statusFilter !== "todos" && a.status !== statusFilter) return false;
     if (isAdmin && userFilter !== "all" && a.userId !== userFilter) return false;
-    if (!isAdmin && a.userId !== me?.id && a.userId !== 1) return false;
+    if (!isAdmin && me && a.userId !== me?.id) return false;
     return true;
   });
 
-  const handleSaveApp = (app: Appointment) => {
-    setAppointments(prev => {
-      const exists = prev.find(a => a.id === app.id);
-      if (exists) return prev.map(a => a.id === app.id ? app : a);
-      return [...prev, { ...app, userId: me?.id || 1 }];
-    });
+  const handleSaveApp = async (app: Appointment) => {
+    const isNew = !appointments.find(a => a.id === app.id);
+    const payload = {
+      title: app.title,
+      description: app.description,
+      date: app.date,
+      time: app.time,
+      contactId: app.contactId,
+      status: app.status === "pendente" ? "pending" : app.status === "concluido" ? "done" : "cancelled",
+      userId: app.userId,
+    };
+    if (isNew) {
+      const saved = await authFetch("/appointments", { method: "POST", body: JSON.stringify(payload) });
+      if (saved) {
+        setAppointments(prev => [...prev, { ...app, id: saved.id }]);
+      }
+    } else {
+      await authFetch(`/appointments/${app.id}`, { method: "PATCH", body: JSON.stringify(payload) });
+      setAppointments(prev => prev.map(a => a.id === app.id ? app : a));
+    }
   };
 
-  const handleDeleteApp = (id: number) => {
+  const handleDeleteApp = async (id: number) => {
+    await authFetch(`/appointments/${id}`, { method: "DELETE" });
     setAppointments(prev => prev.filter(a => a.id !== id));
   };
 
@@ -356,7 +424,7 @@ export default function Agenda() {
           <CalendarView
             appointments={filtered}
             onDayClick={openNewOnDate}
-            onAppClick={a => { setEditingApp(a); setShowModal(true); }}
+            onAppClick={a => { if (!a.sourceCrm) { setEditingApp(a); setShowModal(true); } }}
           />
         ) : (
           filtered.length === 0 ? (
@@ -373,15 +441,27 @@ export default function Agenda() {
                 const cfg = STATUS_CONFIG[app.status];
                 const dateStr = app.date ? new Date(app.date + "T12:00").toLocaleDateString("pt-BR") : "";
                 return (
-                  <div key={app.id} onClick={() => { setEditingApp(app); setShowModal(true); }} className="bg-[#1a1c1e] rounded-xl border border-white/5 p-4 hover:border-white/10 transition-colors cursor-pointer">
+                  <div
+                    key={app.id}
+                    onClick={() => { if (!app.sourceCrm) { setEditingApp(app); setShowModal(true); } }}
+                    className={cn("bg-[#1a1c1e] rounded-xl border border-white/5 p-4 transition-colors", app.sourceCrm ? "cursor-default opacity-90 border-[#22c55e]/10" : "cursor-pointer hover:border-white/10")}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <div className={cn("h-2 w-2 rounded-full", cfg.dot)} />
                           <span className="text-sm font-semibold text-white">{app.title}</span>
                           <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium border", cfg.color)}>{cfg.label}</span>
+                          {app.sourceCrm && (
+                            <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20">
+                              <Briefcase className="h-2.5 w-2.5" /> CRM
+                            </span>
+                          )}
                         </div>
-                        {app.description && <p className="text-xs text-zinc-500 mb-2">{app.description}</p>}
+                        {app.description && !app.sourceCrm && <p className="text-xs text-zinc-500 mb-2">{app.description}</p>}
+                        {app.sourceCrm && app.description && (
+                          <p className="text-xs text-zinc-500 mb-2">{app.description.replace("[CRM] ", "")}</p>
+                        )}
                         <div className="flex items-center gap-3 text-xs text-zinc-500">
                           {dateStr && <span className="flex items-center gap-1"><Calendar className="h-3 w-3" /> {dateStr}</span>}
                           {app.time && <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {app.time}</span>}

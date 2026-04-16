@@ -2,6 +2,7 @@ import { pgTable, text, serial, timestamp, integer, numeric } from "drizzle-orm/
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { contactsTable } from "./contacts";
+import { usersTable } from "./users";
 
 export const crmColumnsTable = pgTable("crm_columns", {
   id: serial("id").primaryKey(),
@@ -38,6 +39,7 @@ export const crmDealActivitiesTable = pgTable("crm_deal_activities", {
   type: text("type").notNull().default("lembrete"), // lembrete, reuniao, ligacao, email, tarefa
   subject: text("subject").notNull().default(""),
   assignedTo: text("assigned_to").notNull().default(""),
+  assignedUserId: integer("assigned_user_id").references(() => usersTable.id, { onDelete: "set null" }),
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   duration: text("duration").notNull().default(""),
   completedAt: timestamp("completed_at", { withTimezone: true }),

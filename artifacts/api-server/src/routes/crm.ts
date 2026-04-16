@@ -1,7 +1,12 @@
 import { Router, IRouter } from "express";
-import { eq, asc, desc } from "drizzle-orm";
-import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, crmDealActivitiesTable, tagsTable } from "@workspace/db";
+import { eq, asc, desc, isNotNull } from "drizzle-orm";
+import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, crmDealActivitiesTable, tagsTable, usersTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
+
+async function isAdmin(userId: number): Promise<boolean> {
+  const [u] = await db.select({ profile: usersTable.profile }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  return u?.profile === "admin";
+}
 
 const router: IRouter = Router();
 
@@ -164,16 +169,49 @@ router.get("/crm/deals/:id/activities", authMiddleware, async (req, res): Promis
   res.json(activities);
 });
 
+// GET /crm/activities/scheduled — activities with scheduledAt for current user (for Agenda)
+router.get("/crm/activities/scheduled", authMiddleware, async (req, res): Promise<void> => {
+  const userId = (req as any).userId;
+  const admin = await isAdmin(userId);
+  const targetUserId = req.query.userId ? parseInt(req.query.userId as string, 10) : null;
+  let rows;
+  if (admin && targetUserId) {
+    rows = await db.select().from(crmDealActivitiesTable)
+      .where(eq(crmDealActivitiesTable.assignedUserId, targetUserId))
+      .orderBy(asc(crmDealActivitiesTable.scheduledAt));
+  } else if (admin && !targetUserId) {
+    rows = await db.select().from(crmDealActivitiesTable)
+      .where(isNotNull(crmDealActivitiesTable.scheduledAt))
+      .orderBy(asc(crmDealActivitiesTable.scheduledAt));
+  } else {
+    rows = await db.select().from(crmDealActivitiesTable)
+      .where(eq(crmDealActivitiesTable.assignedUserId, userId))
+      .orderBy(asc(crmDealActivitiesTable.scheduledAt));
+  }
+  res.json(rows);
+});
+
 // POST /crm/deals/:id/activities
 router.post("/crm/deals/:id/activities", authMiddleware, async (req, res): Promise<void> => {
   const dealId = parseInt(req.params.id, 10);
-  const { type, subject, assignedTo, scheduledAt, duration } = req.body;
+  const currentUserId = (req as any).userId;
+  const { type, subject, assignedTo, scheduledAt, duration, assignedUserId } = req.body;
   if (!type) { res.status(400).json({ error: "Tipo é obrigatório" }); return; }
+  const admin = await isAdmin(currentUserId);
+  const resolvedUserId: number | null = admin
+    ? (assignedUserId ? Number(assignedUserId) : null)
+    : currentUserId;
+  let resolvedName = assignedTo || "";
+  if (resolvedUserId && !resolvedName) {
+    const [u] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, resolvedUserId)).limit(1);
+    resolvedName = u?.name || "";
+  }
   const [activity] = await db.insert(crmDealActivitiesTable).values({
     dealId,
     type,
     subject: subject || "",
-    assignedTo: assignedTo || "",
+    assignedTo: resolvedName,
+    assignedUserId: resolvedUserId,
     scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
     duration: duration || "",
   }).returning();
@@ -183,14 +221,27 @@ router.post("/crm/deals/:id/activities", authMiddleware, async (req, res): Promi
 // PATCH /crm/activities/:id — mark complete / edit
 router.patch("/crm/activities/:id", authMiddleware, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
-  const { type, subject, assignedTo, scheduledAt, duration, completedAt } = req.body;
+  const currentUserId = (req as any).userId;
+  const { type, subject, assignedTo, assignedUserId, scheduledAt, duration, completedAt } = req.body;
+  const admin = await isAdmin(currentUserId);
   const updates: Record<string, unknown> = {};
   if (type !== undefined) updates.type = type;
   if (subject !== undefined) updates.subject = subject;
-  if (assignedTo !== undefined) updates.assignedTo = assignedTo;
   if (scheduledAt !== undefined) updates.scheduledAt = scheduledAt ? new Date(scheduledAt) : null;
   if (duration !== undefined) updates.duration = duration;
   if (completedAt !== undefined) updates.completedAt = completedAt ? new Date(completedAt) : null;
+  if (assignedUserId !== undefined) {
+    const resolvedUserId = admin ? (assignedUserId ? Number(assignedUserId) : null) : currentUserId;
+    updates.assignedUserId = resolvedUserId;
+    if (assignedTo !== undefined) {
+      updates.assignedTo = assignedTo;
+    } else if (resolvedUserId) {
+      const [u] = await db.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, resolvedUserId)).limit(1);
+      updates.assignedTo = u?.name || "";
+    }
+  } else if (assignedTo !== undefined) {
+    updates.assignedTo = assignedTo;
+  }
   const [updated] = await db.update(crmDealActivitiesTable).set(updates).where(eq(crmDealActivitiesTable.id, id)).returning();
   if (!updated) { res.status(404).json({ error: "Atividade não encontrada" }); return; }
   res.json(updated);
