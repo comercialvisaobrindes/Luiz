@@ -345,6 +345,9 @@ class WhatsappManager extends EventEmitter {
       if (type !== "notify" && type !== "append") return;
       if (!msgs || !Array.isArray(msgs)) return;
 
+      // Timestamp of when THIS batch was received — used to detect replayed historical messages
+      const batchReceivedAt = Math.floor(Date.now() / 1000);
+
       for (const msg of msgs) {
         // Capture msg in closure for the queue
         const capturedMsg = msg;
@@ -504,6 +507,16 @@ class WhatsappManager extends EventEmitter {
           ? jid // e.g. "120363418680072145@g.us"
           : (resolvedPhone || jid.replace("@s.whatsapp.net", "").replace("@lid", "").split(":")[0]);
 
+        // Detect replayed/historical messages: if the message timestamp is more than
+        // 2 minutes older than when this batch arrived, treat it as historical.
+        // Historical messages get saved to DB for audit but do NOT create tickets,
+        // update unread counts, trigger SSE events, or send absence messages.
+        const msgTimestampSecs = Number(capturedMsg.messageTimestamp || 0);
+        const isHistoricalMessage = msgTimestampSecs > 0 && (batchReceivedAt - msgTimestampSecs) > 120;
+        if (isHistoricalMessage) {
+          console.log(`[WA] ${connectionId} historical msg (${Math.round((batchReceivedAt - msgTimestampSecs) / 60)}min old) jid=${jid} — saving to DB only`);
+        }
+
         console.log(`[WA] ${connectionId} PROCESSING: jid=${jid} group=${isGroupMsg} msgId=${waMessageId} body="${body?.slice(0, 50)}" mediaType=${mediaType}`);
 
         try {
@@ -596,7 +609,17 @@ class WhatsappManager extends EventEmitter {
           const isNewTicket = !existingTicket || existingTicket.status === "closed";
           let ticket = existingTicket;
 
-          if (isNewTicket) {
+          if (isHistoricalMessage) {
+            // Historical message: do NOT create a new ticket or update unread counts.
+            // If there is no ticket for this contact yet, skip saving this message entirely
+            // (we have no ticket to attach it to and we do not want to open one retroactively).
+            if (!ticket) {
+              console.log(`[WA] ${connectionId} historical msg — no existing ticket for ${contactIdentifier}, skipping`);
+              return;
+            }
+            // Ticket exists → fall through to save the message body to DB for history,
+            // but skip ticket updates, SSE events and absence messages below.
+          } else if (isNewTicket) {
             // Round-robin: pick agent with fewest open/pending tickets among online users
             let assignedUserId: number | null = null;
             if (!isSentByMe) {
@@ -732,14 +755,16 @@ class WhatsappManager extends EventEmitter {
             transcription: transcription || null,
           });
 
-          this.emit("message", connectionId, ticket!.id, finalBody);
-          broadcast("ticket_message", { ticketId: ticket!.id, body: finalBody, fromMe: isSentByMe, contactName: contact.name });
-          if (isNewTicket && !isSentByMe) {
-            broadcast("ticket_new", { ticketId: ticket!.id, contactName: contact.name });
+          if (!isHistoricalMessage) {
+            this.emit("message", connectionId, ticket!.id, finalBody);
+            broadcast("ticket_message", { ticketId: ticket!.id, body: finalBody, fromMe: isSentByMe, contactName: contact.name });
+            if (isNewTicket && !isSentByMe) {
+              broadcast("ticket_new", { ticketId: ticket!.id, contactName: contact.name });
+            }
           }
 
           // ── Business hours: send absence message if outside schedule ──────
-          if (!isSentByMe && !isGroupMsg) {
+          if (!isHistoricalMessage && !isSentByMe && !isGroupMsg) {
             try {
               const [cfg] = await db.select({
                 businessHoursEnabled: settingsTable.businessHoursEnabled,
