@@ -1183,14 +1183,30 @@ export default function Conversas() {
 
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
 
-  // SSE
+  // SSE — real-time events from server
   useEffect(() => {
     const token = TOKEN();
     if (!token) return;
     let es: EventSource | null = null;
     let retryTimeout: ReturnType<typeof setTimeout>;
+    let retryDelay = 1000;
+
+    const invalidateAll = () => {
+      queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+    };
+
     const connect = () => {
       es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
+
+      es.addEventListener("open", () => {
+        retryDelay = 1000;
+        // On (re)connect, catch up with any missed updates
+        invalidateAll();
+        if (selectedIdRef.current !== null) {
+          queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(selectedIdRef.current) });
+        }
+      });
+
       es.addEventListener("ticket_message", (e) => {
         const data = JSON.parse((e as MessageEvent).data);
         queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
@@ -1198,9 +1214,25 @@ export default function Conversas() {
           queryClient.invalidateQueries({ queryKey: getListMessagesQueryKey(data.ticketId) });
         }
       });
-      es.addEventListener("ticket_new", () => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() }));
-      es.onerror = () => { es?.close(); retryTimeout = setTimeout(connect, 5000); };
+
+      es.addEventListener("ticket_new", () => {
+        queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+      });
+
+      es.addEventListener("ticket_updated", () => {
+        queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+      });
+
+      es.onerror = () => {
+        es?.close();
+        es = null;
+        retryTimeout = setTimeout(() => {
+          retryDelay = Math.min(retryDelay * 2, 10000);
+          connect();
+        }, retryDelay);
+      };
     };
+
     connect();
     return () => { es?.close(); clearTimeout(retryTimeout); };
   }, [queryClient]);

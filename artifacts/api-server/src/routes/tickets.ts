@@ -3,6 +3,7 @@ import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable, messagesTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 import { waManager } from "../lib/whatsapp-manager";
+import { broadcast } from "../lib/sse";
 
 const router: IRouter = Router();
 
@@ -136,6 +137,7 @@ router.patch("/tickets/:id", authMiddleware, async (req, res): Promise<void> => 
     res.status(404).json({ error: "Ticket não encontrado" });
     return;
   }
+  broadcast("ticket_updated", { ticketId: id });
   res.json(result);
 });
 
@@ -173,6 +175,7 @@ router.patch("/tickets/:id/close", authMiddleware, async (req, res): Promise<voi
     res.status(404).json({ error: "Ticket não encontrado" });
     return;
   }
+  broadcast("ticket_updated", { ticketId: id, status: "closed" });
   res.json(result);
 });
 
@@ -185,6 +188,7 @@ router.patch("/tickets/:id/reopen", authMiddleware, async (req, res): Promise<vo
     res.status(404).json({ error: "Ticket não encontrado" });
     return;
   }
+  broadcast("ticket_updated", { ticketId: id, status: "open" });
   res.json(result);
 });
 
@@ -209,6 +213,7 @@ router.patch("/tickets/:id/accept", authMiddleware, async (req, res): Promise<vo
     res.status(404).json({ error: "Ticket não encontrado" });
     return;
   }
+  broadcast("ticket_updated", { ticketId: id, status: "open", userId });
   res.json(result);
 });
 
