@@ -66,7 +66,7 @@ function ContactAvatar({ contactId, name, size = "md", unread = false }: { conta
     );
   }
   return (
-    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-black", sz, unread ? "bg-[#22c55e]" : "bg-[#22c55e]/70")}>
+    <div className={cn("rounded-full flex items-center justify-center font-bold flex-shrink-0 text-white", sz, unread ? "bg-[#16a34a]" : "bg-[#166534]")}>
       {name.charAt(0).toUpperCase()}
     </div>
   );
@@ -1594,7 +1594,7 @@ export default function Conversas() {
       <input ref={fileInputRef} type="file" className="hidden" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx" onChange={e => { const f = e.target.files?.[0]; if (f) handleFileUpload(f); e.target.value = ""; }} />
 
       {/* ── LEFT PANEL ── */}
-      <div className="w-[270px] flex-shrink-0 border-r border-white/5 flex flex-col bg-[#0d1014]">
+      <div className="w-[270px] flex-shrink-0 border-r border-white/5 flex flex-col">
         <div className="flex items-center justify-between px-3 py-3 border-b border-white/5">
           <h2 className="font-semibold text-white text-base">Conversas</h2>
           <div className="flex items-center gap-1">
@@ -1650,10 +1650,10 @@ export default function Conversas() {
             const unread = ticket.unreadMessages > 0;
             const isPending = ticket.status === "pending";
             return (
-              <div key={ticket.id} className={cn("relative group border-b border-white/[0.06]", isSelected && "bg-[#22c55e]/[0.09]", unread && !isSelected && "bg-yellow-500/[0.08]")}
+              <div key={ticket.id} className={cn("relative group border-b border-white/5", isSelected && "bg-white/5", unread && !isSelected && "bg-yellow-500/[0.04]")}
                 role="button" tabIndex={0} onClick={() => openTicket(ticket.id)} onKeyDown={e => e.key === "Enter" && openTicket(ticket.id)}
                 style={{ cursor: "pointer" }}>
-                <div className="w-full flex items-start gap-3 px-3 py-3 hover:bg-white/[0.05] transition-colors">
+                <div className="w-full flex items-start gap-3 px-3 py-3 hover:bg-white/[0.03] transition-colors">
                   <div className="relative flex-shrink-0">
                     <ContactAvatar contactId={ticket.contact?.id} name={name} unread={unread} />
                     {ticket.whatsappId && (
