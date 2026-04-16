@@ -60,7 +60,7 @@ function ProtectedRoute({ component: Component, permission }: { component: React
 
   if (isLoading || (!user && hasToken)) return <Spinner />;
   if (!user) return <Redirect to="/login" />;
-  if (permission && !can(user.profile, permission)) return <AccessDenied />;
+  if (permission && !can(user, permission)) return <AccessDenied />;
 
   return <Component />;
 }

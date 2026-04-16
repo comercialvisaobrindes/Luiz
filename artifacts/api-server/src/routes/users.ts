@@ -6,10 +6,24 @@ import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
+const PROFILE_DEFAULTS: Record<string, string[]> = {
+  admin: ["dashboard", "conversas", "contatos", "agenda", "crm", "tags", "chatbots", "relatorios", "canais", "webhooks", "database", "configuracoes", "usuarios"],
+  supervisor: ["dashboard", "conversas", "contatos", "agenda", "crm", "tags", "chatbots", "relatorios"],
+  user: ["conversas", "contatos", "agenda"],
+};
+
 async function getUserWithQueues(userId: number) {
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   if (!user) return null;
   const queueRows = await db.select().from(userQueuesTable).where(eq(userQueuesTable.userId, user.id));
+  let effectivePermissions: string[];
+  if (user.profile === "admin") {
+    effectivePermissions = PROFILE_DEFAULTS.admin;
+  } else if (user.permissions) {
+    try { effectivePermissions = JSON.parse(user.permissions); } catch { effectivePermissions = PROFILE_DEFAULTS[user.profile] || PROFILE_DEFAULTS.user; }
+  } else {
+    effectivePermissions = PROFILE_DEFAULTS[user.profile] || PROFILE_DEFAULTS.user;
+  }
   return {
     id: user.id,
     name: user.name,
@@ -19,6 +33,9 @@ async function getUserWithQueues(userId: number) {
     avatar: user.avatar,
     queueIds: queueRows.map((r) => r.queueId),
     createdAt: user.createdAt,
+    permissions: effectivePermissions,
+    hasCustomPermissions: user.profile !== "admin" && user.permissions !== null,
+    rawPermissions: user.permissions ? (() => { try { return JSON.parse(user.permissions!); } catch { return null; } })() : null,
   };
 }
 
@@ -86,7 +103,7 @@ router.get("/users/:id", authMiddleware, async (req, res): Promise<void> => {
 router.patch("/users/:id", authMiddleware, adminMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);
-  const { name, email, password, profile, status, queueIds } = req.body;
+  const { name, email, password, profile, status, queueIds, permissions } = req.body;
 
   const updates: Record<string, unknown> = {};
   if (name) updates.name = name;
@@ -94,6 +111,10 @@ router.patch("/users/:id", authMiddleware, adminMiddleware, async (req, res): Pr
   if (password) updates.passwordHash = hashPassword(password);
   if (profile) updates.profile = profile;
   if (status) updates.status = status;
+  if (permissions !== undefined) {
+    // null = reset to profile defaults, array = custom overrides
+    updates.permissions = permissions === null ? null : JSON.stringify(permissions);
+  }
 
   if (Object.keys(updates).length > 0) {
     await db.update(usersTable).set(updates).where(eq(usersTable.id, id));

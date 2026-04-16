@@ -4,6 +4,26 @@ import { db, usersTable, userQueuesTable } from "@workspace/db";
 import { hashPassword, verifyPassword, generateToken } from "../lib/auth";
 import { authMiddleware } from "../middlewares/auth";
 
+const ALL_PERMISSIONS = [
+  "dashboard", "conversas", "contatos", "agenda",
+  "crm", "tags", "chatbots", "relatorios",
+  "canais", "webhooks", "database", "configuracoes", "usuarios",
+] as const;
+
+const PROFILE_DEFAULTS: Record<string, string[]> = {
+  admin: [...ALL_PERMISSIONS],
+  supervisor: ["dashboard", "conversas", "contatos", "agenda", "crm", "tags", "chatbots", "relatorios"],
+  user: ["conversas", "contatos", "agenda"],
+};
+
+function getEffectivePermissions(user: typeof usersTable.$inferSelect): string[] {
+  if (user.profile === "admin") return [...ALL_PERMISSIONS];
+  if (user.permissions) {
+    try { return JSON.parse(user.permissions); } catch { /* fall through */ }
+  }
+  return PROFILE_DEFAULTS[user.profile] || PROFILE_DEFAULTS.user;
+}
+
 const router: IRouter = Router();
 
 router.post("/auth/login", async (req, res): Promise<void> => {
@@ -64,6 +84,7 @@ router.get("/auth/me", authMiddleware, async (req, res): Promise<void> => {
   const queueRows = await db.select().from(userQueuesTable).where(eq(userQueuesTable.userId, user.id));
   const queueIds = queueRows.map((r) => r.queueId);
 
+  const effectivePermissions = getEffectivePermissions(user);
   res.json({
     id: user.id,
     name: user.name,
@@ -73,6 +94,8 @@ router.get("/auth/me", authMiddleware, async (req, res): Promise<void> => {
     avatar: user.avatar,
     queueIds,
     createdAt: user.createdAt,
+    permissions: effectivePermissions,
+    hasCustomPermissions: user.profile !== "admin" && user.permissions !== null,
   });
 });
 

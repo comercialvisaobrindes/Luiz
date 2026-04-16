@@ -10,6 +10,7 @@ export const usersTable = pgTable("users", {
   profile: text("profile").notNull().default("user"), // admin, user, supervisor
   status: text("status").notNull().default("offline"), // online, offline, busy
   avatar: text("avatar"),
+  permissions: text("permissions"), // JSON-encoded PermissionKey[] | null (null = use profile defaults)
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
