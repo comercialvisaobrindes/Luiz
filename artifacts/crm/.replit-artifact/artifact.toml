@@ -18,13 +18,22 @@ localPort = 22444
 run = "pnpm --filter @workspace/crm run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/crm", "run", "build" ]
-publicDir = "artifacts/crm/dist/public"
-serve = "static"
 
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
+[services.production.build]
+args = ["pnpm", "--filter", "@workspace/crm", "run", "build"]
+
+[services.production.build.env]
+PORT = "22444"
+BASE_PATH = "/"
+NODE_ENV = "production"
+
+[services.production.run]
+args = ["pnpm", "--filter", "@workspace/crm", "run", "serve"]
+
+[services.production.run.env]
+PORT = "22444"
+BASE_PATH = "/"
+NODE_ENV = "production"
 
 [services.env]
 PORT = "22444"
