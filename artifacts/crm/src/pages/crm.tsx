@@ -288,7 +288,10 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
 
 function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToConversas, initialTab }: { deal: Deal; columns: Column[]; onClose: () => void; onSaved: (d: Deal) => void; onDeleted: (id: number) => void; onNavigateToConversas: (phone: string) => void; initialTab?: string }) {
   const [tab, setTab] = useState<"info" | "atividades" | "anotacoes" | "historico">(initialTab as any || "info");
-  const [editValue, setEditValue] = useState(false);
+  const [contactName, setContactName] = useState(deal.contactName);
+  const [phone, setPhone] = useState(deal.phone || "");
+  const [email, setEmail] = useState(deal.email || "");
+  const [origin, setOrigin] = useState(deal.origin || "");
   const [value, setValue] = useState(deal.value);
   const [notes, setNotes] = useState(deal.notes);
   const [tagIds, setTagIds] = useState<number[]>(deal.tagIds);
@@ -298,11 +301,19 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
   const { data: tagsData } = useListTags();
   const allTags = (tagsData as any) || [];
 
+  const isDirty =
+    contactName !== deal.contactName ||
+    phone !== (deal.phone || "") ||
+    email !== (deal.email || "") ||
+    origin !== (deal.origin || "") ||
+    value !== deal.value ||
+    notes !== deal.notes;
+
   const save = async (patch: Partial<Deal> = {}) => {
     setSaving(true);
-    const updated = await authFetch(`/crm/deals/${deal.id}`, { method: "PATCH", body: JSON.stringify({ value, notes, tagIds, ...patch }) });
+    const updated = await authFetch(`/crm/deals/${deal.id}`, { method: "PATCH", body: JSON.stringify({ contactName, phone, email, origin, value, notes, tagIds, ...patch }) });
     setSaving(false);
-    onSaved({ ...deal, value, notes, tagIds, ...patch, ...updated });
+    onSaved({ ...deal, contactName, phone, email, origin, value, notes, tagIds, ...patch, ...updated });
   };
 
   const toggleTag = async (id: number) => {
@@ -330,9 +341,9 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
       <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[700px] max-h-[90vh] overflow-y-auto overflow-x-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between p-5 border-b border-white/5">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-lg">{deal.contactName.charAt(0).toUpperCase()}</div>
+            <div className="h-10 w-10 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-lg flex-shrink-0">{contactName.charAt(0).toUpperCase()}</div>
             <div>
-              <div className="font-bold text-white text-base">{deal.contactName}</div>
+              <div className="font-bold text-white text-base">{contactName}</div>
               <div className="text-xs text-zinc-500">{col?.title || "—"}</div>
             </div>
           </div>
@@ -364,29 +375,40 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
           {tab === "info" && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div><div className="text-xs text-zinc-500 mb-1">Telefone</div><div className="flex items-center gap-2"><div className="text-sm text-white font-medium">{deal.phone || "—"}</div>{deal.phone && <a href={`tel:${deal.phone}`} className="text-[#22c55e] hover:opacity-80"><Phone className="h-3.5 w-3.5" /></a>}</div></div>
-                <div><div className="text-xs text-zinc-500 mb-1">Email</div><div className="text-sm text-white">{deal.email || "—"}</div></div>
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Nome do contato</label>
+                  <input className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-[#22c55e]/40 transition-colors" value={contactName} onChange={e => setContactName(e.target.value)} placeholder="Nome do contato" />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Origem</label>
+                  <input className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-[#22c55e]/40 transition-colors" value={origin} onChange={e => setOrigin(e.target.value)} placeholder="Ex: WhatsApp, Indicação..." />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <div className="text-xs text-zinc-500 mb-1">Valor</div>
-                  {editValue ? (
-                    <div className="flex items-center gap-2">
-                      <input type="number" className="bg-[#111214] border border-[#22c55e]/40 rounded px-2 py-1 text-sm text-white w-28 outline-none" value={value} onChange={(e) => setValue(Number(e.target.value))} autoFocus />
-                      <button onClick={() => { save({ value }); setEditValue(false); }} className="text-[#22c55e]"><Check className="h-4 w-4" /></button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5 text-sm text-white font-medium">
-                      R$ {value.toFixed(2).replace(".", ",")}
-                      <button onClick={() => setEditValue(true)} className="text-zinc-600 hover:text-zinc-300"><Pencil className="h-3 w-3" /></button>
-                    </div>
-                  )}
+                  <label className="text-xs text-zinc-500 mb-1 block">Telefone</label>
+                  <div className="flex items-center gap-2">
+                    <input className="flex-1 bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-[#22c55e]/40 transition-colors" value={phone} onChange={e => setPhone(e.target.value)} placeholder="+55 11 99999-9999" />
+                    {phone && <a href={`tel:${phone}`} className="text-[#22c55e] hover:opacity-80 flex-shrink-0"><Phone className="h-3.5 w-3.5" /></a>}
+                  </div>
                 </div>
-                <div><div className="text-xs text-zinc-500 mb-1">Tempo no funil</div><div className="text-sm text-white font-medium">{timeSince(deal.createdAt)}</div></div>
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Email</label>
+                  <input type="email" className="w-full bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-[#22c55e]/40 transition-colors" value={email} onChange={e => setEmail(e.target.value)} placeholder="email@exemplo.com" />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <div><div className="text-xs text-zinc-500 mb-1">Origem</div><div className="text-sm text-white">{deal.origin}</div></div>
-                <div><div className="text-xs text-zinc-500 mb-1">Criado em</div><div className="text-sm text-white">{new Date(deal.createdAt).toLocaleString("pt-BR")}</div></div>
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Valor</label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-zinc-500 font-medium">R$</span>
+                    <input type="number" min="0" step="0.01" className="w-full bg-[#111214] border border-white/5 rounded-lg pl-8 pr-3 py-2 text-sm text-white outline-none focus:border-[#22c55e]/40 transition-colors" value={value} onChange={e => setValue(Number(e.target.value))} placeholder="0,00" />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-500 mb-1 block">Tempo no funil</label>
+                  <div className="bg-[#111214] border border-white/5 rounded-lg px-3 py-2 text-sm text-zinc-400">{timeSince(deal.createdAt)}</div>
+                </div>
               </div>
               <div>
                 <div className="text-xs text-zinc-500 mb-2">Tags</div>
@@ -427,10 +449,7 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
           {tab === "atividades" && <ActivitiesTab deal={deal} />}
           {tab === "anotacoes" && (
             <div>
-              <textarea className="w-full bg-[#111214] border border-white/5 rounded-xl px-3 py-3 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 resize-none h-40" placeholder="Adicione anotações..." value={notes} onChange={(e) => setNotes(e.target.value)} />
-              <button onClick={() => save({ notes })} disabled={saving} className="mt-2 px-4 py-2 bg-[#22c55e] text-black text-xs font-medium rounded-lg hover:bg-[#16a34a] transition-colors disabled:opacity-50">
-                {saving ? "Salvando..." : "Salvar"}
-              </button>
+              <textarea className="w-full bg-[#111214] border border-white/5 rounded-xl px-3 py-3 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 resize-none h-40" placeholder="Adicione anotações sobre este negócio..." value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
           )}
           {tab === "historico" && (
@@ -447,7 +466,27 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
           <button onClick={handleDelete} className="flex items-center gap-1.5 px-4 py-2 bg-red-500/10 text-red-400 text-sm font-medium rounded-lg hover:bg-red-500/20 transition-colors">
             <Trash2 className="h-3.5 w-3.5" /> Excluir
           </button>
-          <button onClick={onClose} className="px-4 py-2 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 transition-colors">Fechar</button>
+          <div className="flex items-center gap-2">
+            {isDirty && (
+              <span className="text-xs text-yellow-400/70 flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-yellow-400 animate-pulse inline-block" />
+                Alterações não salvas
+              </span>
+            )}
+            <button onClick={onClose} className="px-4 py-2 bg-zinc-800 text-zinc-300 text-sm rounded-lg hover:bg-zinc-700 transition-colors">Fechar</button>
+            {isDirty && (
+              <button onClick={() => save()} disabled={saving} className="px-5 py-2 bg-[#22c55e] text-black text-sm font-semibold rounded-lg hover:bg-[#16a34a] disabled:opacity-50 transition-colors flex items-center gap-1.5">
+                {saving ? (
+                  <>
+                    <span className="h-3.5 w-3.5 rounded-full border-2 border-black/30 border-t-black animate-spin inline-block" />
+                    Salvando...
+                  </>
+                ) : (
+                  <><Check className="h-3.5 w-3.5" /> Salvar Alterações</>
+                )}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
