@@ -1,6 +1,6 @@
 import { Router, IRouter } from "express";
 import { eq, asc, desc } from "drizzle-orm";
-import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, tagsTable } from "@workspace/db";
+import { db, crmColumnsTable, crmDealsTable, crmDealTagsTable, crmDealActivitiesTable, tagsTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -147,8 +147,60 @@ router.patch("/crm/deals/:id", authMiddleware, async (req, res): Promise<void> =
 router.delete("/crm/deals/:id", authMiddleware, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id, 10);
   await db.delete(crmDealTagsTable).where(eq(crmDealTagsTable.dealId, id));
+  await db.delete(crmDealActivitiesTable).where(eq(crmDealActivitiesTable.dealId, id));
   const [deleted] = await db.delete(crmDealsTable).where(eq(crmDealsTable.id, id)).returning();
   if (!deleted) { res.status(404).json({ error: "Negócio não encontrado" }); return; }
+  res.sendStatus(204);
+});
+
+// ── Deal Activities ────────────────────────────────────────────────────────────
+
+// GET /crm/deals/:id/activities
+router.get("/crm/deals/:id/activities", authMiddleware, async (req, res): Promise<void> => {
+  const dealId = parseInt(req.params.id, 10);
+  const activities = await db.select().from(crmDealActivitiesTable)
+    .where(eq(crmDealActivitiesTable.dealId, dealId))
+    .orderBy(desc(crmDealActivitiesTable.createdAt));
+  res.json(activities);
+});
+
+// POST /crm/deals/:id/activities
+router.post("/crm/deals/:id/activities", authMiddleware, async (req, res): Promise<void> => {
+  const dealId = parseInt(req.params.id, 10);
+  const { type, subject, assignedTo, scheduledAt, duration } = req.body;
+  if (!type) { res.status(400).json({ error: "Tipo é obrigatório" }); return; }
+  const [activity] = await db.insert(crmDealActivitiesTable).values({
+    dealId,
+    type,
+    subject: subject || "",
+    assignedTo: assignedTo || "",
+    scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+    duration: duration || "",
+  }).returning();
+  res.status(201).json(activity);
+});
+
+// PATCH /crm/activities/:id — mark complete / edit
+router.patch("/crm/activities/:id", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  const { type, subject, assignedTo, scheduledAt, duration, completedAt } = req.body;
+  const updates: Record<string, unknown> = {};
+  if (type !== undefined) updates.type = type;
+  if (subject !== undefined) updates.subject = subject;
+  if (assignedTo !== undefined) updates.assignedTo = assignedTo;
+  if (scheduledAt !== undefined) updates.scheduledAt = scheduledAt ? new Date(scheduledAt) : null;
+  if (duration !== undefined) updates.duration = duration;
+  if (completedAt !== undefined) updates.completedAt = completedAt ? new Date(completedAt) : null;
+  const [updated] = await db.update(crmDealActivitiesTable).set(updates).where(eq(crmDealActivitiesTable.id, id)).returning();
+  if (!updated) { res.status(404).json({ error: "Atividade não encontrada" }); return; }
+  res.json(updated);
+});
+
+// DELETE /crm/activities/:id
+router.delete("/crm/activities/:id", authMiddleware, async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  const [deleted] = await db.delete(crmDealActivitiesTable).where(eq(crmDealActivitiesTable.id, id)).returning();
+  if (!deleted) { res.status(404).json({ error: "Atividade não encontrada" }); return; }
   res.sendStatus(204);
 });
 

@@ -32,6 +32,18 @@ export const crmDealTagsTable = pgTable("crm_deal_tags", {
   tagId: integer("tag_id").notNull(),
 });
 
+export const crmDealActivitiesTable = pgTable("crm_deal_activities", {
+  id: serial("id").primaryKey(),
+  dealId: integer("deal_id").notNull().references(() => crmDealsTable.id, { onDelete: "cascade" }),
+  type: text("type").notNull().default("lembrete"), // lembrete, reuniao, ligacao, email, tarefa
+  subject: text("subject").notNull().default(""),
+  assignedTo: text("assigned_to").notNull().default(""),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+  duration: text("duration").notNull().default(""),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const insertCrmColumnSchema = createInsertSchema(crmColumnsTable).omit({ id: true, createdAt: true });
 export const insertCrmDealSchema = createInsertSchema(crmDealsTable).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertCrmColumn = z.infer<typeof insertCrmColumnSchema>;

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Check, GripVertical, Tag, ChevronDown } from "lucide-react";
+import { Plus, MoreVertical, Search, LayoutGrid, X, MessageSquare, Phone, Mail, ArrowRight, Pencil, Trash2, Check, GripVertical, Tag, ChevronDown, Bell, Calendar, Users, Loader2, CheckCircle2, Clock, Video, AlignLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useListTags } from "@workspace/api-client-react";
 
@@ -34,8 +34,238 @@ function timeSince(date: string) {
 interface Column { id: number; title: string; color: string; position: number; deals: Deal[]; }
 interface Deal { id: number; contactName: string; phone: string; email: string; value: number; origin: string; notes: string; columnId: number; tagIds: number[]; createdAt: string; }
 
-function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToConversas }: { deal: Deal; columns: Column[]; onClose: () => void; onSaved: (d: Deal) => void; onDeleted: (id: number) => void; onNavigateToConversas: (phone: string) => void }) {
-  const [tab, setTab] = useState<"info" | "agendamentos" | "anotacoes" | "historico">("info");
+type DealActivity = {
+  id: number;
+  dealId: number;
+  type: string;
+  subject: string;
+  assignedTo: string;
+  scheduledAt: string | null;
+  duration: string;
+  completedAt: string | null;
+  createdAt: string;
+};
+
+const ACTIVITY_TYPES = [
+  { value: "lembrete", label: "Lembrete", icon: Bell },
+  { value: "reuniao", label: "Reunião", icon: Video },
+  { value: "ligacao", label: "Ligação", icon: Phone },
+  { value: "email", label: "Email", icon: Mail },
+  { value: "tarefa", label: "Tarefa", icon: AlignLeft },
+];
+
+function ActivityIcon({ type }: { type: string }) {
+  const found = ACTIVITY_TYPES.find(t => t.value === type);
+  const Icon = found?.icon || Bell;
+  return <Icon className="h-3.5 w-3.5" />;
+}
+
+function timeSinceActivity(dateStr: string) {
+  const d = new Date(dateStr);
+  const now = new Date();
+  const diff = (now.getTime() - d.getTime()) / 1000;
+  if (diff < 60) return "agora";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m atrás`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h atrás`;
+  return `${Math.floor(diff / 86400)}d atrás`;
+}
+
+function ActivitiesTab({ deal }: { deal: Deal }) {
+  const [actType, setActType] = useState("lembrete");
+  const [subject, setSubject] = useState("");
+  const [assignedTo, setAssignedTo] = useState("");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [duration, setDuration] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [activities, setActivities] = useState<DealActivity[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const data = await authFetch(`/crm/deals/${deal.id}/activities`);
+      setActivities(Array.isArray(data) ? data : []);
+    } catch {
+      setActivities([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, [deal.id]);
+
+  const handleCreate = async () => {
+    if (!actType) return;
+    setSaving(true);
+    try {
+      await authFetch(`/crm/deals/${deal.id}/activities`, {
+        method: "POST",
+        body: JSON.stringify({ type: actType, subject, assignedTo, scheduledAt: scheduledAt || null, duration }),
+      });
+      setSubject(""); setAssignedTo(""); setScheduledAt(""); setDuration(""); setActType("lembrete");
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleComplete = async (act: DealActivity) => {
+    await authFetch(`/crm/activities/${act.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ completedAt: act.completedAt ? null : new Date().toISOString() }),
+    });
+    await load();
+  };
+
+  const handleDelete = async (id: number) => {
+    await authFetch(`/crm/activities/${id}`, { method: "DELETE" });
+    await load();
+  };
+
+  const planned = activities.filter(a => !a.completedAt);
+  const done = activities.filter(a => a.completedAt);
+
+  return (
+    <div className="flex gap-4 h-full">
+      {/* Left: History */}
+      <div className="flex-1 min-w-0">
+        <div className="text-xs font-semibold text-zinc-300 mb-3">Histórico de Atividades</div>
+        {loading ? (
+          <div className="flex items-center justify-center h-20"><Loader2 className="h-4 w-4 animate-spin text-zinc-500" /></div>
+        ) : (
+          <div className="space-y-3">
+            {planned.length > 0 && (
+              <div>
+                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/20 mb-2">Planejado</span>
+                {planned.map(act => (
+                  <div key={act.id} className="flex items-start gap-2 p-2.5 rounded-lg bg-[#111214] border border-white/5 mb-2 group">
+                    <div className="h-7 w-7 rounded-full flex items-center justify-center bg-[#22c55e]/10 text-[#22c55e] flex-shrink-0 mt-0.5">
+                      <ActivityIcon type={act.type} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-medium text-zinc-200">{ACTIVITY_TYPES.find(t => t.value === act.type)?.label || act.type}</div>
+                      {act.subject && <div className="text-[11px] text-zinc-400 truncate">{act.subject}</div>}
+                      {act.assignedTo && <div className="text-[11px] text-zinc-500">{act.assignedTo}</div>}
+                      {act.scheduledAt && (
+                        <div className="flex items-center gap-1 text-[11px] text-zinc-500 mt-0.5">
+                          <Calendar className="h-3 w-3" />
+                          {new Date(act.scheduledAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                          {act.duration && <span className="ml-1">· {act.duration}</span>}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                      <button onClick={() => handleComplete(act)} title="Concluir" className="h-5 w-5 flex items-center justify-center rounded hover:bg-[#22c55e]/20 text-zinc-500 hover:text-[#22c55e] transition-colors">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button onClick={() => handleDelete(act.id)} title="Excluir" className="h-5 w-5 flex items-center justify-center rounded hover:bg-red-500/20 text-zinc-500 hover:text-red-400 transition-colors">
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {done.length > 0 && (
+              <div>
+                <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#22c55e]/15 text-[#22c55e] border border-[#22c55e]/20 mb-2">Concluído</span>
+                {done.map(act => (
+                  <div key={act.id} className="flex items-start gap-2 p-2.5 rounded-lg bg-[#111214] border border-white/5 mb-2 group opacity-60">
+                    <div className="h-7 w-7 rounded-full flex items-center justify-center bg-zinc-700/20 text-zinc-500 flex-shrink-0 mt-0.5">
+                      <ActivityIcon type={act.type} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-medium text-zinc-400 line-through">{ACTIVITY_TYPES.find(t => t.value === act.type)?.label || act.type}</div>
+                      {act.subject && <div className="text-[11px] text-zinc-500 truncate">{act.subject}</div>}
+                    </div>
+                    <button onClick={() => handleDelete(act.id)} title="Excluir" className="h-5 w-5 flex items-center justify-center rounded hover:bg-red-500/20 text-zinc-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100">
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activities.length === 0 && (
+              <div className="text-xs text-zinc-600 py-2">Nenhuma atividade criada ainda.</div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Right: Create form */}
+      <div className="w-[220px] flex-shrink-0 border-l border-white/5 pl-4">
+        <div className="text-xs font-semibold text-[#22c55e] mb-3">Criar atividade</div>
+        <div className="space-y-3">
+          <div>
+            <div className="text-[11px] text-[#22c55e] mb-1">Tipo</div>
+            <div className="relative">
+              <select
+                value={actType}
+                onChange={e => setActType(e.target.value)}
+                className="w-full bg-transparent border border-[#22c55e]/40 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#22c55e] appearance-none pr-8"
+              >
+                {ACTIVITY_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+              <Bell className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#22c55e] pointer-events-none" />
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] text-zinc-400 mb-1">Responsável</div>
+            <input
+              className="w-full bg-transparent border border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/50"
+              placeholder="Responsável"
+              value={assignedTo}
+              onChange={e => setAssignedTo(e.target.value)}
+            />
+          </div>
+          <div>
+            <div className="text-[11px] text-zinc-400 mb-1">Assunto</div>
+            <input
+              className="w-full bg-transparent border border-white/10 rounded-lg px-3 py-2 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/50"
+              placeholder="Assunto"
+              value={subject}
+              onChange={e => setSubject(e.target.value)}
+            />
+          </div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <div className="text-[11px] text-zinc-400 mb-1">Agendar para</div>
+              <div className="relative">
+                <Calendar className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500 pointer-events-none" />
+                <input
+                  type="datetime-local"
+                  className="w-full bg-transparent border border-white/10 rounded-lg pl-7 pr-2 py-2 text-xs text-zinc-200 outline-none focus:border-[#22c55e]/50 [color-scheme:dark]"
+                  value={scheduledAt}
+                  onChange={e => setScheduledAt(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="w-20">
+              <div className="text-[11px] text-zinc-400 mb-1">Duração</div>
+              <input
+                className="w-full bg-transparent border border-white/10 rounded-lg px-2 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/50 text-center"
+                placeholder="—"
+                value={duration}
+                onChange={e => setDuration(e.target.value)}
+              />
+            </div>
+          </div>
+          <button
+            onClick={handleCreate}
+            disabled={saving}
+            className="w-full py-2.5 bg-[#22c55e] text-black text-xs font-semibold rounded-lg hover:bg-[#16a34a] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            Criar Atividade
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToConversas, initialTab }: { deal: Deal; columns: Column[]; onClose: () => void; onSaved: (d: Deal) => void; onDeleted: (id: number) => void; onNavigateToConversas: (phone: string) => void; initialTab?: string }) {
+  const [tab, setTab] = useState<"info" | "atividades" | "anotacoes" | "historico">(initialTab as any || "info");
   const [editValue, setEditValue] = useState(false);
   const [value, setValue] = useState(deal.value);
   const [notes, setNotes] = useState(deal.notes);
@@ -75,7 +305,7 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[540px] max-h-[85vh] overflow-auto shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[700px] max-h-[90vh] overflow-auto shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between p-5 border-b border-white/5">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-lg">{deal.contactName.charAt(0).toUpperCase()}</div>
@@ -102,13 +332,13 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
         </div>
 
         <div className="flex gap-0 px-5 pt-3 border-b border-white/5">
-          {(["info", "agendamentos", "anotacoes", "historico"] as const).map((t) => {
-            const labels = { info: "Informações", agendamentos: "Agendamentos", anotacoes: "Anotações", historico: "Histórico" };
+          {(["info", "atividades", "anotacoes", "historico"] as const).map((t) => {
+            const labels = { info: "Informações", atividades: "Atividades", anotacoes: "Anotações", historico: "Histórico" };
             return <button key={t} onClick={() => setTab(t)} className={cn("text-xs px-4 py-2.5 font-medium transition-colors border-b-2", tab === t ? "border-[#22c55e] text-[#22c55e]" : "border-transparent text-zinc-400 hover:text-white")}>{labels[t]}</button>;
           })}
         </div>
 
-        <div className="p-5">
+        <div className={cn("p-5", tab === "atividades" && "min-h-[320px]")}>
           {tab === "info" && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -172,6 +402,7 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
               </div>
             </div>
           )}
+          {tab === "atividades" && <ActivitiesTab deal={deal} />}
           {tab === "anotacoes" && (
             <div>
               <textarea className="w-full bg-[#111214] border border-white/5 rounded-xl px-3 py-3 text-sm text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 resize-none h-40" placeholder="Adicione anotações..." value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -179,9 +410,6 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
                 {saving ? "Salvando..." : "Salvar"}
               </button>
             </div>
-          )}
-          {tab === "agendamentos" && (
-            <div className="flex items-center justify-center h-24 text-sm text-zinc-600">Nenhum agendamento para este negócio</div>
           )}
           {tab === "historico" && (
             <div className="space-y-2">
@@ -235,6 +463,7 @@ function AddDealForm({ columnId, onSave, onClose }: { columnId: number; onSave: 
 export default function Crm() {
   const [search, setSearch] = useState("");
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
+  const [selectedDealInitialTab, setSelectedDealInitialTab] = useState<string>("info");
   const [addingToCol, setAddingToCol] = useState<number | null>(null);
   const [editingColId, setEditingColId] = useState<number | null>(null);
   const [editingColTitle, setEditingColTitle] = useState("");
@@ -283,11 +512,18 @@ export default function Crm() {
 
   const handleDrop = async (_e: React.DragEvent, colId: number) => {
     _e.preventDefault();
-    if (draggingDealId !== null && draggingDealId !== -1) {
-      await authFetch(`/crm/deals/${draggingDealId}`, { method: "PATCH", body: JSON.stringify({ columnId: colId }) });
-      invalidate();
-    }
+    const movingId = draggingDealId;
+    const fromColId = dragFromColId;
     setDraggingDealId(null); setDragFromColId(null); setDragOverColId(null);
+    if (movingId !== null && movingId !== -1 && fromColId !== colId) {
+      const deal = allDeals.find(d => d.id === movingId);
+      await authFetch(`/crm/deals/${movingId}`, { method: "PATCH", body: JSON.stringify({ columnId: colId }) });
+      await invalidate();
+      if (deal) {
+        setSelectedDealInitialTab("atividades");
+        setSelectedDeal({ ...deal, columnId: colId });
+      }
+    }
   };
 
   if (isLoading) {
@@ -412,7 +648,7 @@ export default function Crm() {
                         setDragFromColId(col.id);
                       }}
                       onDragEnd={() => { setDraggingDealId(null); setDragFromColId(null); setDragOverColId(null); }}
-                      onClick={() => { if (!draggingDealId) setSelectedDeal(deal); }}
+                      onClick={() => { if (!draggingDealId) { setSelectedDealInitialTab("info"); setSelectedDeal(deal); } }}
                       className={cn(
                         "w-full rounded-lg p-3 border transition-all duration-150 text-left cursor-grab select-none",
                         isBeingDragged
@@ -501,12 +737,14 @@ export default function Crm() {
 
       {selectedDeal && (
         <DealModal
+          key={`${selectedDeal.id}-${selectedDealInitialTab}`}
           deal={selectedDeal}
           columns={columns}
-          onClose={() => setSelectedDeal(null)}
+          onClose={() => { setSelectedDeal(null); setSelectedDealInitialTab("info"); }}
           onSaved={handleDealSaved}
           onDeleted={handleDealDeleted}
           onNavigateToConversas={() => navigate("/conversas")}
+          initialTab={selectedDealInitialTab}
         />
       )}
     </div>
