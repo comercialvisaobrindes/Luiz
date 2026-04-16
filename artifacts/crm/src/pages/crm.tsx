@@ -82,6 +82,7 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<{ id: number; name: string; profile: string } | null>(null);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
+  const [editingAct, setEditingAct] = useState<DealActivity | null>(null);
 
   useEffect(() => {
     authFetch("/auth/me").then((data: any) => {
@@ -107,6 +108,24 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
 
   useEffect(() => { load(); }, [deal.id]);
 
+  const startEdit = (act: DealActivity) => {
+    setEditingAct(act);
+    setActType(act.type);
+    setSubject(act.subject || "");
+    setAssignedUserId(act.assignedUserId || null);
+    setScheduledAt(act.scheduledAt ? new Date(act.scheduledAt).toISOString().slice(0, 16) : "");
+    setDuration(act.duration || "");
+  };
+
+  const cancelEdit = () => {
+    setEditingAct(null);
+    setActType("lembrete");
+    setSubject("");
+    if (me?.profile === "admin") setAssignedUserId(null);
+    setScheduledAt("");
+    setDuration("");
+  };
+
   const handleCreate = async () => {
     if (!actType) return;
     setSaving(true);
@@ -123,6 +142,21 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
     }
   };
 
+  const handleSaveEdit = async () => {
+    if (!editingAct) return;
+    setSaving(true);
+    try {
+      await authFetch(`/crm/activities/${editingAct.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ type: actType, subject, assignedUserId, scheduledAt: scheduledAt || null, duration }),
+      });
+      cancelEdit();
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleComplete = async (act: DealActivity) => {
     await authFetch(`/crm/activities/${act.id}`, {
       method: "PATCH",
@@ -132,12 +166,16 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
   };
 
   const handleDelete = async (id: number) => {
+    if (!confirm("Excluir esta atividade? Ela também será removida da Agenda.")) return;
     await authFetch(`/crm/activities/${id}`, { method: "DELETE" });
+    if (editingAct?.id === id) cancelEdit();
     await load();
   };
 
   const planned = activities.filter(a => !a.completedAt);
   const done = activities.filter(a => a.completedAt);
+
+  const rightPanelIsEdit = !!editingAct;
 
   return (
     <div className="flex gap-4 h-full">
@@ -152,7 +190,7 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
               <div>
                 <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/20 mb-2">Planejado</span>
                 {planned.map(act => (
-                  <div key={act.id} className="flex items-start gap-2 p-2.5 rounded-lg bg-[#111214] border border-white/5 mb-2 group">
+                  <div key={act.id} className={cn("flex items-start gap-2 p-2.5 rounded-lg border mb-2 group transition-colors", editingAct?.id === act.id ? "bg-[#22c55e]/5 border-[#22c55e]/30" : "bg-[#111214] border-white/5")}>
                     <div className="h-7 w-7 rounded-full flex items-center justify-center bg-[#22c55e]/10 text-[#22c55e] flex-shrink-0 mt-0.5">
                       <ActivityIcon type={act.type} />
                     </div>
@@ -169,6 +207,9 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
                       )}
                     </div>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                      <button onClick={() => editingAct?.id === act.id ? cancelEdit() : startEdit(act)} title={editingAct?.id === act.id ? "Cancelar" : "Editar"} className={cn("h-5 w-5 flex items-center justify-center rounded transition-colors", editingAct?.id === act.id ? "bg-[#22c55e]/20 text-[#22c55e]" : "hover:bg-white/10 text-zinc-500 hover:text-zinc-200")}>
+                        <Pencil className="h-3 w-3" />
+                      </button>
                       <button onClick={() => handleComplete(act)} title="Concluir" className="h-5 w-5 flex items-center justify-center rounded hover:bg-[#22c55e]/20 text-zinc-500 hover:text-[#22c55e] transition-colors">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                       </button>
@@ -206,21 +247,30 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
         )}
       </div>
 
-      {/* Right: Create form */}
+      {/* Right: Create / Edit form */}
       <div className="w-[220px] flex-shrink-0 border-l border-white/5 pl-4">
-        <div className="text-xs font-semibold text-[#22c55e] mb-3">Criar atividade</div>
+        <div className="flex items-center justify-between mb-3">
+          <div className={cn("text-xs font-semibold", rightPanelIsEdit ? "text-yellow-400" : "text-[#22c55e]")}>
+            {rightPanelIsEdit ? "Editar atividade" : "Criar atividade"}
+          </div>
+          {rightPanelIsEdit && (
+            <button onClick={cancelEdit} className="text-zinc-500 hover:text-white transition-colors" title="Cancelar edição">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
         <div className="space-y-3">
           <div>
-            <div className="text-[11px] text-[#22c55e] mb-1">Tipo</div>
+            <div className={cn("text-[11px] mb-1", rightPanelIsEdit ? "text-yellow-400" : "text-[#22c55e]")}>Tipo</div>
             <div className="relative">
               <select
                 value={actType}
                 onChange={e => setActType(e.target.value)}
-                className="w-full bg-transparent border border-[#22c55e]/40 rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none focus:border-[#22c55e] appearance-none pr-8"
+                className={cn("w-full bg-transparent rounded-lg px-3 py-2 text-sm text-zinc-200 outline-none appearance-none pr-8 border", rightPanelIsEdit ? "border-yellow-400/40 focus:border-yellow-400" : "border-[#22c55e]/40 focus:border-[#22c55e]")}
               >
                 {ACTIVITY_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
-              <Bell className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#22c55e] pointer-events-none" />
+              <Bell className={cn("absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none", rightPanelIsEdit ? "text-yellow-400" : "text-[#22c55e]")} />
             </div>
           </div>
           <div>
@@ -272,14 +322,33 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
               onChange={e => setDuration(e.target.value)}
             />
           </div>
-          <button
-            onClick={handleCreate}
-            disabled={saving}
-            className="w-full py-2.5 bg-[#22c55e] text-black text-xs font-semibold rounded-lg hover:bg-[#16a34a] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            Criar Atividade
-          </button>
+          {rightPanelIsEdit ? (
+            <div className="flex gap-2">
+              <button
+                onClick={cancelEdit}
+                className="flex-1 py-2 bg-zinc-800 text-zinc-300 text-xs font-medium rounded-lg hover:bg-zinc-700 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                disabled={saving}
+                className="flex-1 py-2 bg-yellow-500 text-black text-xs font-semibold rounded-lg hover:bg-yellow-400 transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+              >
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                Salvar
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={handleCreate}
+              disabled={saving}
+              className="w-full py-2.5 bg-[#22c55e] text-black text-xs font-semibold rounded-lg hover:bg-[#16a34a] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              Criar Atividade
+            </button>
+          )}
         </div>
       </div>
     </div>
