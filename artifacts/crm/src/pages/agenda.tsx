@@ -211,15 +211,19 @@ function AppModal({ appointment, onClose, onSave, onDelete, canDelete, canEdit, 
   );
 }
 
-function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete, canEdit }: {
+function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange }: {
   app: Appointment;
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onStatusChange: (s: AppStatus) => void;
-  canDelete: boolean;
-  canEdit: boolean;
 }) {
+  const { data: meData } = useGetMe();
+  const me = meData as any;
+  const isAdmin   = me?.profile === "admin";
+  const canEdit   = !app.sourceCrm || isAdmin;
+  const canDelete = isAdmin || (me && app.userId === me.id);
+
   const cfg = STATUS_CONFIG[app.status];
   const dateStr = app.date ? new Date(app.date + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }) : "";
   const ref = useRef<HTMLDivElement>(null);
@@ -290,14 +294,12 @@ function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete,
   );
 }
 
-function CalendarView({ appointments, onDayClick, onEdit, onDelete, onStatusChange, canDeleteApp, canEditApp }: {
+function CalendarView({ appointments, onDayClick, onEdit, onDelete, onStatusChange }: {
   appointments: Appointment[];
   onDayClick: (date: string) => void;
   onEdit: (a: Appointment) => void;
   onDelete: (id: number) => void;
   onStatusChange: (id: number, s: AppStatus) => void;
-  canDeleteApp: (a: Appointment) => boolean;
-  canEditApp: (a: Appointment) => boolean;
 }) {
   const today = new Date();
   const [year,  setYear]  = useState(today.getFullYear());
@@ -358,8 +360,6 @@ function CalendarView({ appointments, onDayClick, onEdit, onDelete, onStatusChan
                           onEdit={() => { setPopover(null); onEdit(a); }}
                           onDelete={() => { setPopover(null); onDelete(a.id); }}
                           onStatusChange={s => { setPopover(null); onStatusChange(a.id, s); }}
-                          canDelete={canDeleteApp(a)}
-                          canEdit={canEditApp(a)}
                         />
                       )}
                     </div>
@@ -490,8 +490,6 @@ export default function Agenda() {
             onEdit={openEdit}
             onDelete={id => handleDeleteApp(id)}
             onStatusChange={handleStatusChange}
-            canDeleteApp={canDeleteApp}
-            canEditApp={canEditApp}
           />
         ) : (
           filtered.length === 0 ? (
