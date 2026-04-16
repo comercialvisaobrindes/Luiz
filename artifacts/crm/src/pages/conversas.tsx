@@ -1664,7 +1664,7 @@ export default function Conversas() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
-                      <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-zinc-300")}>{name}</span>
+                      <span className={cn("text-xs truncate", unread ? "font-bold text-white" : "font-semibold text-zinc-500")}>{name}</span>
                       <div className="flex items-center gap-1 flex-shrink-0 ml-1">
                         {/* Spy button */}
                         <span
@@ -1678,7 +1678,7 @@ export default function Conversas() {
                       </div>
                     </div>
                     <div className="flex items-center justify-between mt-0.5">
-                      <span className={cn("text-[11px] truncate", unread ? "text-zinc-300" : "text-zinc-500")}>{ticket.lastMessage || "clique para ver"}</span>
+                      <span className={cn("text-[11px] truncate", unread ? "text-zinc-400" : "text-zinc-600")}>{ticket.lastMessage || "clique para ver"}</span>
                       {unread && !isPending && <span className="h-4 min-w-[16px] px-1 bg-yellow-500 rounded-full text-[10px] flex items-center justify-center text-black font-bold flex-shrink-0 ml-1">{ticket.unreadMessages}</span>}
                       {isPending && <span className="h-4 px-1.5 bg-orange-500 rounded-full text-[9px] flex items-center justify-center text-white font-bold flex-shrink-0 ml-1">AGUARD</span>}
                     </div>
@@ -1693,7 +1693,7 @@ export default function Conversas() {
                         const sla = !isPending && ticket.status === "open" ? slaStr(ticket.lastCustomerMessageAt) : null;
                         if (!sla) return null;
                         return (
-                          <span className={cn("flex items-center gap-0.5 text-[9px] font-semibold px-1 py-0.5 rounded", sla.level === "danger" ? "bg-red-500/15 text-red-400" : "bg-yellow-500/15 text-yellow-400")}>
+                          <span className={cn("flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full", sla.level === "danger" ? "bg-red-500/30 text-red-300" : "bg-amber-500/30 text-amber-300")}>
                             <Clock className="h-2.5 w-2.5" />{sla.text}
                           </span>
                         );
