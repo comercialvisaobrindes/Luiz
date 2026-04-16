@@ -241,6 +241,7 @@ export default function Crm() {
   const [showAddCol, setShowAddCol] = useState(false);
   const [newColTitle, setNewColTitle] = useState("");
   const [draggingDealId, setDraggingDealId] = useState<number | null>(null);
+  const [dragFromColId, setDragFromColId] = useState<number | null>(null);
   const [dragOverColId, setDragOverColId] = useState<number | null>(null);
   const [openMenuColId, setOpenMenuColId] = useState<number | null>(null);
   const [, navigate] = useLocation();
@@ -286,7 +287,7 @@ export default function Crm() {
       await authFetch(`/crm/deals/${draggingDealId}`, { method: "PATCH", body: JSON.stringify({ columnId: colId }) });
       invalidate();
     }
-    setDraggingDealId(null); setDragOverColId(null);
+    setDraggingDealId(null); setDragFromColId(null); setDragOverColId(null);
   };
 
   if (isLoading) {
@@ -316,15 +317,26 @@ export default function Crm() {
           {columns.map((col, colIdx) => {
             const colDeals = col.deals.filter(d => !search || d.contactName.toLowerCase().includes(search.toLowerCase()) || d.phone.includes(search));
             const colTotal = col.deals.reduce((s, d) => s + d.value, 0);
-            const isDragTarget = dragOverColId === col.id;
+            const isDragTarget = dragOverColId === col.id && dragFromColId !== col.id;
+            const isDragSource = dragFromColId === col.id;
             const nextCol: Column | undefined = columns[colIdx + 1];
             return (
               <div
                 key={col.id}
-                className={cn("w-[200px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0 transition-colors overflow-hidden", isDragTarget && "border-[#22c55e]/40")}
+                className={cn(
+                  "w-[200px] flex flex-col rounded-xl border flex-shrink-0 transition-all duration-150 overflow-hidden",
+                  isDragTarget
+                    ? "border-[#22c55e]/60 bg-[#22c55e]/5 shadow-[0_0_0_2px_#22c55e33]"
+                    : isDragSource
+                    ? "border-white/5 bg-[#1a1c1e] opacity-80"
+                    : "border-white/5 bg-[#1a1c1e]"
+                )}
                 onDragOver={(e) => { e.preventDefault(); setDragOverColId(col.id); }}
                 onDrop={(e) => handleDrop(e, col.id)}
-                onDragLeave={() => setDragOverColId(null)}
+                onDragLeave={(e) => {
+                  // Only clear if leaving the column entirely (not entering a child element)
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverColId(null);
+                }}
               >
                 <div className="h-[3px] w-full flex-shrink-0" style={{ background: `linear-gradient(90deg, ${col.color}cc, ${col.color}44)` }} />
                 <div className="flex items-center justify-between px-3 py-2.5">
@@ -381,14 +393,32 @@ export default function Crm() {
                       {isDragTarget ? "Soltar aqui" : "Vazio"}
                     </div>
                   )}
-                  {colDeals.map((deal) => (
+                  {colDeals.map((deal) => {
+                    const isBeingDragged = draggingDealId === deal.id;
+                    return (
                     <div
                       key={deal.id}
                       draggable
-                      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; setDraggingDealId(deal.id); }}
-                      onDragEnd={() => { setDraggingDealId(null); setDragOverColId(null); }}
-                      onClick={() => setSelectedDeal(deal)}
-                      className={cn("w-full bg-[#111214] rounded-lg p-3 border border-white/5 hover:border-[var(--col-color)]/40 transition-all text-left cursor-pointer select-none", draggingDealId === deal.id && "opacity-50 scale-95")}
+                      onDragStart={(e) => {
+                        // Custom drag image: transparent 1x1 pixel so browser doesn't show default ghost
+                        const ghost = document.createElement("div");
+                        ghost.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:180px;padding:8px;background:#1a2a1a;border:1.5px solid #22c55e;border-radius:8px;color:#22c55e;font-size:11px;font-weight:600;box-shadow:0 4px 24px #0008;";
+                        ghost.textContent = deal.contactName;
+                        document.body.appendChild(ghost);
+                        e.dataTransfer.setDragImage(ghost, 90, 20);
+                        setTimeout(() => document.body.removeChild(ghost), 0);
+                        e.dataTransfer.effectAllowed = "move";
+                        setDraggingDealId(deal.id);
+                        setDragFromColId(col.id);
+                      }}
+                      onDragEnd={() => { setDraggingDealId(null); setDragFromColId(null); setDragOverColId(null); }}
+                      onClick={() => { if (!draggingDealId) setSelectedDeal(deal); }}
+                      className={cn(
+                        "w-full rounded-lg p-3 border transition-all duration-150 text-left cursor-grab select-none",
+                        isBeingDragged
+                          ? "opacity-40 border-dashed border-[#22c55e]/40 bg-[#22c55e]/5 scale-95"
+                          : "bg-[#111214] border-white/5 hover:border-[var(--col-color)]/40 cursor-pointer"
+                      )}
                       style={{ "--col-color": col.color } as any}
                     >
                       <div className="flex items-center gap-2 mb-2">
@@ -434,9 +464,17 @@ export default function Crm() {
                         </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  );
+                  })}
 
+                  {/* Drop placeholder — visible only in the TARGET column while dragging */}
+                  {isDragTarget && draggingDealId !== null && (
+                    <div className="w-full rounded-lg border-2 border-dashed border-[#22c55e]/60 bg-[#22c55e]/10 h-16 flex items-center justify-center gap-2 text-xs text-[#22c55e]/80 font-medium animate-pulse">
+                      <ArrowRight className="h-3.5 w-3.5" />
+                      Soltar aqui
+                    </div>
+                  )}
+                </div>
 
               </div>
             );
