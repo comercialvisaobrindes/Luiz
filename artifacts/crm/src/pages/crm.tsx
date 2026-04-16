@@ -320,7 +320,7 @@ export default function Crm() {
             return (
               <div
                 key={col.id}
-                className={cn("w-[260px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0 transition-colors overflow-hidden", isDragTarget && "border-[#22c55e]/40")}
+                className={cn("w-[220px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0 transition-colors overflow-hidden", isDragTarget && "border-[#22c55e]/40")}
                 onDragOver={(e) => { e.preventDefault(); setDragOverColId(col.id); }}
                 onDrop={(e) => handleDrop(e, col.id)}
                 onDragLeave={() => setDragOverColId(null)}
