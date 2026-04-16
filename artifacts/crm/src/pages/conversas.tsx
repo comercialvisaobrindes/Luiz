@@ -55,8 +55,13 @@ function ContactAvatar({ contactId, name, size = "md", unread = false }: { conta
   const sz = size === "sm" ? "h-7 w-7 text-xs" : size === "lg" ? "h-16 w-16 text-2xl" : "h-9 w-9 text-sm";
   if (contactId && !imgFailed) {
     return (
-      <div className={cn("rounded-full overflow-hidden flex-shrink-0 bg-[#22c55e]/20", sz)}>
-        <img src={`/api/contacts/${contactId}/profile-picture`} alt={name} className="w-full h-full object-cover" onError={() => setImgFailed(true)} />
+      <div className={cn("rounded-full overflow-hidden flex-shrink-0 bg-[#22c55e]/20 relative", sz)}>
+        <img
+          src={`/api/contacts/${contactId}/profile-picture`}
+          alt={name}
+          className="absolute inset-0 w-full h-full object-cover object-center block"
+          onError={() => setImgFailed(true)}
+        />
       </div>
     );
   }
