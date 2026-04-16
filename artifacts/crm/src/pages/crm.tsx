@@ -313,14 +313,15 @@ export default function Crm() {
 
       <div className="flex-1 overflow-x-auto p-4">
         <div className="flex gap-3 h-full min-w-max pb-2">
-          {columns.map((col) => {
+          {columns.map((col, colIdx) => {
             const colDeals = col.deals.filter(d => !search || d.contactName.toLowerCase().includes(search.toLowerCase()) || d.phone.includes(search));
             const colTotal = col.deals.reduce((s, d) => s + d.value, 0);
             const isDragTarget = dragOverColId === col.id;
+            const nextCol: Column | undefined = columns[colIdx + 1];
             return (
               <div
                 key={col.id}
-                className={cn("w-[220px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0 transition-colors overflow-hidden", isDragTarget && "border-[#22c55e]/40")}
+                className={cn("w-[200px] flex flex-col bg-[#1a1c1e] rounded-xl border border-white/5 flex-shrink-0 transition-colors overflow-hidden", isDragTarget && "border-[#22c55e]/40")}
                 onDragOver={(e) => { e.preventDefault(); setDragOverColId(col.id); }}
                 onDrop={(e) => handleDrop(e, col.id)}
                 onDragLeave={() => setDragOverColId(null)}
@@ -415,7 +416,22 @@ export default function Crm() {
                           {deal.phone && <a href={`tel:${deal.phone}`} onClick={e => e.stopPropagation()} title="Ligar" className="text-zinc-600 hover:text-[#22c55e] transition-colors"><Phone className="h-3.5 w-3.5" /></a>}
                           {deal.email && <a href={`mailto:${deal.email}`} onClick={e => e.stopPropagation()} title="Email" className="text-zinc-600 hover:text-[#22c55e] transition-colors"><Mail className="h-3.5 w-3.5" /></a>}
                         </div>
-                        {deal.value > 0 && <span className="text-xs font-semibold text-[#22c55e]">R$ {deal.value.toFixed(2).replace(".", ",")}</span>}
+                        <div className="flex items-center gap-1.5">
+                          {deal.value > 0 && <span className="text-xs font-semibold text-[#22c55e]">R$ {deal.value.toFixed(2).replace(".", ",")}</span>}
+                          {nextCol && (
+                            <button
+                              onClick={async e => {
+                                e.stopPropagation();
+                                await authFetch(`/crm/deals/${deal.id}`, { method: "PATCH", body: JSON.stringify({ columnId: nextCol.id }) });
+                                invalidate();
+                              }}
+                              title={`Avançar para: ${nextCol.title}`}
+                              className="h-5 w-5 flex items-center justify-center rounded bg-white/5 hover:bg-[#22c55e]/20 text-zinc-500 hover:text-[#22c55e] transition-colors flex-shrink-0"
+                            >
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
