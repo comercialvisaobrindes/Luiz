@@ -94,12 +94,13 @@ function ContactSearch({ contacts, value, onChange }: { contacts: any[]; value: 
   );
 }
 
-function AppModal({ appointment, onClose, onSave, onDelete, canDelete, contacts }: {
+function AppModal({ appointment, onClose, onSave, onDelete, canDelete, canEdit, contacts }: {
   appointment: Partial<Appointment>;
   onClose: () => void;
   onSave: (a: Appointment) => void;
   onDelete?: (id: number) => void;
   canDelete?: boolean;
+  canEdit?: boolean;
   contacts: any[];
 }) {
   const [form, setForm] = useState({
@@ -127,6 +128,7 @@ function AppModal({ appointment, onClose, onSave, onDelete, canDelete, contacts 
   };
 
   const isCrm = appointment.sourceCrm;
+  const isRestrictedCrm = isCrm && !canEdit;
   const showDelete = canDelete && appointment.id && onDelete;
 
   return (
@@ -136,11 +138,12 @@ function AppModal({ appointment, onClose, onSave, onDelete, canDelete, contacts 
           <div className="flex items-center gap-2">
             <h2 className="font-bold text-white">{appointment.id ? "Editar Compromisso" : "Novo Compromisso"}</h2>
             {isCrm && <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium bg-[#22c55e]/10 text-[#22c55e] border border-[#22c55e]/20"><Briefcase className="h-2.5 w-2.5" /> CRM</span>}
+            {isCrm && canEdit && <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-red-500/10 text-red-400 border border-red-500/20">Admin</span>}
           </div>
           <button onClick={onClose} className="text-zinc-400 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
 
-        {isCrm ? (
+        {isRestrictedCrm ? (
           <div className="p-5 space-y-4">
             <div className="px-4 py-3 rounded-xl bg-[#22c55e]/5 border border-[#22c55e]/10 text-xs text-zinc-400">
               Este compromisso foi criado automaticamente pelo CRM. Para editar o conteúdo, acesse a atividade no card do negócio. Aqui você pode alterar o status ou excluir.
@@ -193,7 +196,7 @@ function AppModal({ appointment, onClose, onSave, onDelete, canDelete, contacts 
               </div>
             )}
             <div className="flex gap-2 pt-1">
-              {appointment.id && onDelete && (
+              {showDelete && (
                 <button onClick={handleDelete} disabled={deleting} className="px-4 py-2.5 bg-red-500/10 text-red-400 text-sm rounded-lg hover:bg-red-500/20 disabled:opacity-50 transition-colors flex items-center gap-1.5">
                   <Trash2 className="h-3.5 w-3.5" /> Excluir
                 </button>
@@ -208,13 +211,14 @@ function AppModal({ appointment, onClose, onSave, onDelete, canDelete, contacts 
   );
 }
 
-function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete }: {
+function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete, canEdit }: {
   app: Appointment;
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onStatusChange: (s: AppStatus) => void;
   canDelete: boolean;
+  canEdit: boolean;
 }) {
   const cfg = STATUS_CONFIG[app.status];
   const dateStr = app.date ? new Date(app.date + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" }) : "";
@@ -246,9 +250,14 @@ function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete 
         </div>
       )}
 
-      {app.sourceCrm && (
+      {app.sourceCrm && !canEdit && (
         <div className="flex items-center gap-1.5 text-[11px] text-[#22c55e]/70 bg-[#22c55e]/5 border border-[#22c55e]/10 rounded-lg px-2.5 py-1.5">
           <Briefcase className="h-3 w-3" /> Criado pelo CRM — edite na atividade do negócio
+        </div>
+      )}
+      {app.sourceCrm && canEdit && (
+        <div className="flex items-center gap-1.5 text-[11px] text-red-400/70 bg-red-500/5 border border-red-500/10 rounded-lg px-2.5 py-1.5">
+          <Briefcase className="h-3 w-3" /> CRM — editando como administrador
         </div>
       )}
 
@@ -263,15 +272,15 @@ function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete 
         </div>
       </div>
 
-      {(!app.sourceCrm || canDelete) && (
+      {(canEdit || canDelete) && (
         <div className="flex gap-2 border-t border-white/5 pt-2">
-          {!app.sourceCrm && (
+          {canEdit && (
             <button onClick={onEdit} className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors">
               <Pencil className="h-3 w-3" /> Editar
             </button>
           )}
           {canDelete && (
-            <button onClick={onDelete} className={cn("flex items-center justify-center gap-1.5 py-2 text-xs text-red-400 hover:text-red-300 bg-red-500/5 hover:bg-red-500/10 rounded-lg transition-colors", app.sourceCrm ? "flex-1 px-3" : "px-3")}>
+            <button onClick={onDelete} className={cn("flex items-center justify-center gap-1.5 py-2 text-xs text-red-400 hover:text-red-300 bg-red-500/5 hover:bg-red-500/10 rounded-lg transition-colors", !canEdit ? "flex-1 px-3" : "px-3")}>
               <Trash2 className="h-3 w-3" /> Excluir
             </button>
           )}
@@ -281,13 +290,14 @@ function AppPopover({ app, onClose, onEdit, onDelete, onStatusChange, canDelete 
   );
 }
 
-function CalendarView({ appointments, onDayClick, onEdit, onDelete, onStatusChange, canDeleteApp }: {
+function CalendarView({ appointments, onDayClick, onEdit, onDelete, onStatusChange, canDeleteApp, canEditApp }: {
   appointments: Appointment[];
   onDayClick: (date: string) => void;
   onEdit: (a: Appointment) => void;
   onDelete: (id: number) => void;
   onStatusChange: (id: number, s: AppStatus) => void;
   canDeleteApp: (a: Appointment) => boolean;
+  canEditApp: (a: Appointment) => boolean;
 }) {
   const today = new Date();
   const [year,  setYear]  = useState(today.getFullYear());
@@ -349,6 +359,7 @@ function CalendarView({ appointments, onDayClick, onEdit, onDelete, onStatusChan
                           onDelete={() => { setPopover(null); onDelete(a.id); }}
                           onStatusChange={s => { setPopover(null); onStatusChange(a.id, s); }}
                           canDelete={canDeleteApp(a)}
+                          canEdit={canEditApp(a)}
                         />
                       )}
                     </div>
@@ -434,6 +445,7 @@ export default function Agenda() {
   };
 
   const canDeleteApp = (app: Appointment) => isAdmin || (me && app.userId === me.id);
+  const canEditApp   = (app: Appointment) => !app.sourceCrm || isAdmin;
 
   const openEdit = (app: Appointment) => { setEditingApp(app); setShowModal(true); };
   const openNew  = (date?: string)    => { setEditingApp(date ? { date } : {}); setShowModal(true); };
@@ -479,6 +491,7 @@ export default function Agenda() {
             onDelete={id => handleDeleteApp(id)}
             onStatusChange={handleStatusChange}
             canDeleteApp={canDeleteApp}
+            canEditApp={canEditApp}
           />
         ) : (
           filtered.length === 0 ? (
@@ -535,7 +548,7 @@ export default function Agenda() {
                           </button>
                           {isMenuOpen && (
                             <div className="absolute right-0 top-8 bg-[#111214] border border-white/10 rounded-xl shadow-xl z-20 py-1 min-w-[160px]" onClick={e => e.stopPropagation()}>
-                              {!app.sourceCrm && (
+                              {canEditApp(app) && (
                                 <button onClick={() => { openEdit(app); setMenuOpen(null); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-white/5 transition-colors text-left">
                                   <Pencil className="h-3 w-3" /> Editar
                                 </button>
@@ -556,7 +569,7 @@ export default function Agenda() {
                             </div>
                           )}
                         </div>
-                        {!app.sourceCrm && (
+                        {canEditApp(app) && (
                           <button onClick={() => openEdit(app)} className="h-7 w-7 flex items-center justify-center rounded-lg hover:bg-white/5 text-zinc-500 hover:text-white transition-colors" title="Editar">
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -578,6 +591,7 @@ export default function Agenda() {
           onSave={handleSaveApp}
           onDelete={editingApp.id ? (id => handleDeleteApp(id).then(() => { setShowModal(false); setEditingApp(null); })) : undefined}
           canDelete={editingApp.id ? canDeleteApp(editingApp as Appointment) : false}
+          canEdit={canEditApp(editingApp as Appointment)}
           contacts={contacts}
         />
       )}
