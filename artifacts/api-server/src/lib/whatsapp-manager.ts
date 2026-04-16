@@ -510,9 +510,13 @@ class WhatsappManager extends EventEmitter {
           // Upsert contact atomically — avoids race condition when two messages arrive
           // simultaneously for a new contact (INSERT ON CONFLICT DO NOTHING is atomic)
 
+          // pushName is the SENDER's display name.
+          // - fromMe=false → pushName is the CONTACT's WA name  ← use this
+          // - fromMe=true  → pushName is the SESSION OWNER's name ← NEVER use for contact naming
+          const safePushName: string | undefined = isSentByMe ? undefined : (capturedMsg.pushName || undefined);
+
           // For groups: fetch real group subject from Baileys metadata (cached after first call).
           // pushName in group messages is the SENDER's name, NOT the group name.
-          // For individuals: pushName is the contact's WhatsApp display name.
           let groupSubject: string | null = null;
           if (isGroupMsg) {
             const session = this.sessions.get(connectionId);
@@ -520,7 +524,7 @@ class WhatsappManager extends EventEmitter {
           }
           const contactName = isGroupMsg
             ? (groupSubject || `Grupo ${contactIdentifier.slice(0, 10)}`)
-            : (capturedMsg.pushName || contactIdentifier);
+            : (safePushName || contactIdentifier);
 
           // Store the original JID in extraInfo so profile pics always use the correct JID
           const extraInfoObj: Record<string, string> = {
@@ -549,11 +553,12 @@ class WhatsappManager extends EventEmitter {
                 contact = { ...contact, name: groupSubject };
               }
             }
-            // For individuals: update name if WhatsApp provides pushName and there's no real name yet
+            // For individuals: update name only from INCOMING messages (fromMe=false) to avoid
+            // applying the session owner's name to the contact (fromMe=true pushName = session owner)
             const hasRealName = !isGroupMsg && contact.name && contact.name !== contactIdentifier;
-            if (!isGroupMsg && capturedMsg.pushName && !hasRealName) {
-              await db.update(contactsTable).set({ name: capturedMsg.pushName }).where(eq(contactsTable.id, contact.id));
-              contact = { ...contact, name: capturedMsg.pushName };
+            if (!isGroupMsg && safePushName && !hasRealName) {
+              await db.update(contactsTable).set({ name: safePushName }).where(eq(contactsTable.id, contact.id));
+              contact = { ...contact, name: safePushName };
             }
             // Update stored JID in extraInfo if we have a better one (e.g. resolved phone JID)
             if (profilePicJid !== jid) {
