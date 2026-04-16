@@ -84,7 +84,7 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
 
   useEffect(() => {
-    authFetch("/me").then((data: any) => {
+    authFetch("/auth/me").then((data: any) => {
       setMe(data);
       if (data?.profile !== "admin") setAssignedUserId(data.id);
     }).catch(() => {});
