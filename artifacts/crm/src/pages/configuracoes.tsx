@@ -1,15 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import {
-  Settings, Globe, Wifi, Users, Inbox,
+  Settings, Globe, Wifi, Inbox,
   ToggleLeft, ToggleRight, Save, Check, Upload, Image,
-  Plus, Pencil, Trash2, X, Eye, EyeOff, Search,
+  Plus, Pencil, Trash2, X, Eye, EyeOff,
   Clock, Bot, MessageSquare, Moon, UsersRound,
 } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 import {
   useGetSettings,
   useListWhatsappConnections,
-  useListUsers, useCreateUser, useUpdateUser, useDeleteUser,
   useListQueues, useCreateQueue, useUpdateQueue, useDeleteQueue,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,7 +22,6 @@ const SECTIONS = [
   { id: "geral",    label: "Geral",           icon: Globe },
   { id: "expediente", label: "Expediente",    icon: Clock },
   { id: "ia",       label: "Inteligência Artificial", icon: Bot },
-  { id: "usuarios", label: "Usuários",        icon: Users },
   { id: "setores",  label: "Setores / Filas", icon: Inbox },
   { id: "grupos",   label: "Grupos",          icon: UsersRound },
 ];
@@ -459,178 +457,6 @@ function IASection() {
   );
 }
 
-// ─── Usuários ─────────────────────────────────────────────────────────────────
-interface UserForm { name: string; email: string; password: string; profile: string; queueIds: number[]; }
-
-function UserModal({ user, queues, onClose, onSaved }: { user?: any; queues: any[]; onClose: () => void; onSaved: () => void }) {
-  const createUser = useCreateUser();
-  const updateUser = useUpdateUser();
-  const [form, setForm] = useState<UserForm>({ name: user?.name || "", email: user?.email || "", password: "", profile: user?.profile || "user", queueIds: user?.queueIds || [] });
-  const [showPass, setShowPass] = useState(false);
-  const [error, setError] = useState("");
-  const isEdit = !!user;
-
-  const handleSave = async () => {
-    setError("");
-    if (!form.name || !form.email || (!isEdit && !form.password)) { setError("Preencha todos os campos obrigatórios"); return; }
-    try {
-      if (isEdit) {
-        const body: any = { name: form.name, email: form.email, profile: form.profile, queueIds: form.queueIds };
-        if (form.password) body.password = form.password;
-        await updateUser.mutateAsync({ id: user.id, data: body });
-      } else {
-        await createUser.mutateAsync({ data: { name: form.name, email: form.email, password: form.password, profile: form.profile, queueIds: form.queueIds } } as any);
-      }
-      onSaved(); onClose();
-    } catch (e: any) { setError(e?.error || "Erro ao salvar"); }
-  };
-
-  const toggleQueue = (qid: number) => {
-    setForm(f => ({ ...f, queueIds: f.queueIds.includes(qid) ? f.queueIds.filter(q => q !== qid) : [...f.queueIds, qid] }));
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[460px] shadow-2xl" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
-          <h2 className="font-bold text-white text-base">{isEdit ? "Editar Usuário" : "Novo Usuário"}</h2>
-          <button onClick={onClose}><X className="h-4 w-4 text-zinc-400 hover:text-white" /></button>
-        </div>
-        <div className="p-5 space-y-3">
-          {error && <div className="text-xs text-red-400 bg-red-500/10 rounded-lg px-3 py-2">{error}</div>}
-          <Field label="Nome *"><input className="input-base" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="João Silva" /></Field>
-          <Field label="E-mail *"><input type="email" className="input-base" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="joao@empresa.com" /></Field>
-          <Field label={isEdit ? "Nova senha (deixe em branco para manter)" : "Senha *"}>
-            <div className="relative">
-              <input type={showPass ? "text" : "password"} className="input-base pr-10" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="••••••••" />
-              <button type="button" onClick={() => setShowPass(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
-                {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </Field>
-          <Field label="Perfil">
-            <select className="input-base" value={form.profile} onChange={e => setForm({ ...form, profile: e.target.value })}>
-              <option value="user">Agente</option>
-              <option value="supervisor">Supervisor</option>
-              <option value="admin">Administrador</option>
-            </select>
-          </Field>
-          {queues.length > 0 && (
-            <div>
-              <label className="text-xs text-zinc-400 block mb-1.5">Filas / Setores</label>
-              <div className="flex flex-wrap gap-1.5">
-                {queues.map((q: any) => (
-                  <button key={q.id} onClick={() => toggleQueue(q.id)} className={cn("flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors", form.queueIds.includes(q.id) ? "border-[#22c55e] text-[#22c55e] bg-[#22c55e]/10" : "border-white/10 text-zinc-400 hover:border-white/20")}>
-                    <span className="h-2 w-2 rounded-full" style={{ background: q.color }} />
-                    {q.name}
-                    {form.queueIds.includes(q.id) && <Check className="h-3 w-3" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="flex gap-2 px-5 py-4 border-t border-white/5">
-          <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700">Cancelar</button>
-          <button onClick={handleSave} disabled={createUser.isPending || updateUser.isPending} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-50 transition-colors">
-            {(createUser.isPending || updateUser.isPending) ? "Salvando..." : "Salvar"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function UsuariosSection() {
-  const { data: usersData, refetch } = useListUsers();
-  const { data: queuesData } = useListQueues();
-  const deleteUser = useDeleteUser();
-  const users: any[] = (usersData as any) || [];
-  const queues: any[] = (queuesData as any) || [];
-  const [showModal, setShowModal] = useState(false);
-  const [editUser, setEditUser] = useState<any>(null);
-
-  const handleDelete = async (id: number, name: string) => {
-    if (!confirm(`Excluir usuário "${name}"?`)) return;
-    await deleteUser.mutateAsync({ id });
-    refetch();
-  };
-
-  const statusColor = (s: string) => s === "online" ? "bg-[#22c55e]" : s === "busy" ? "bg-yellow-400" : "bg-zinc-500";
-  const profileLabel = (p: string) => p === "admin" ? "Administrador" : p === "supervisor" ? "Supervisor" : "Agente";
-
-  return (
-    <div className="max-w-2xl space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-bold text-white">Usuários</h2>
-        <button onClick={() => { setEditUser(null); setShowModal(true); }} className="flex items-center gap-1.5 px-4 py-2 bg-[#22c55e] text-black text-sm font-medium rounded-lg hover:bg-[#16a34a] transition-colors">
-          <Plus className="h-4 w-4" /> Novo Usuário
-        </button>
-      </div>
-
-      <div className="bg-[#1a1c1e] rounded-xl border border-white/5 overflow-hidden">
-        {users.length === 0 ? (
-          <div className="text-center text-sm text-zinc-500 py-8">Nenhum usuário cadastrado</div>
-        ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-white/5">
-                <th className="text-left text-xs text-zinc-500 font-medium px-4 py-3">Usuário</th>
-                <th className="text-left text-xs text-zinc-500 font-medium px-4 py-3">Perfil</th>
-                <th className="text-left text-xs text-zinc-500 font-medium px-4 py-3">Status</th>
-                <th className="text-left text-xs text-zinc-500 font-medium px-4 py-3">Filas</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u: any) => (
-                <tr key={u.id} className="border-b border-white/5 last:border-0 hover:bg-white/2 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-full bg-[#22c55e]/10 flex items-center justify-center text-[#22c55e] font-bold text-sm flex-shrink-0">{u.name.charAt(0)}</div>
-                      <div>
-                        <div className="text-sm font-medium text-white">{u.name}</div>
-                        <div className="text-xs text-zinc-500">{u.email}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-zinc-300">{profileLabel(u.profile)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <div className={cn("h-2 w-2 rounded-full", statusColor(u.status))} />
-                      <span className="text-xs text-zinc-400 capitalize">{u.status === "online" ? "Online" : u.status === "busy" ? "Ocupado" : "Offline"}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {(u.queueIds || []).slice(0, 3).map((qid: number) => {
-                        const q = queues.find((q: any) => q.id === qid);
-                        return q ? <span key={qid} className="text-[10px] px-1.5 py-0.5 rounded-full font-medium" style={{ background: q.color + "22", color: q.color }}>{q.name}</span> : null;
-                      })}
-                      {(u.queueIds || []).length > 3 && <span className="text-[10px] text-zinc-500">+{u.queueIds.length - 3}</span>}
-                      {(u.queueIds || []).length === 0 && <span className="text-xs text-zinc-600">—</span>}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1 justify-end">
-                      <button onClick={() => { setEditUser(u); setShowModal(true); }} className="h-7 w-7 flex items-center justify-center rounded hover:bg-white/10 text-zinc-400 hover:text-white transition-colors"><Pencil className="h-3.5 w-3.5" /></button>
-                      <button onClick={() => handleDelete(u.id, u.name)} className="h-7 w-7 flex items-center justify-center rounded hover:bg-red-500/10 text-zinc-400 hover:text-red-400 transition-colors"><Trash2 className="h-3.5 w-3.5" /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {showModal && (
-        <UserModal user={editUser} queues={queues} onClose={() => setShowModal(false)} onSaved={() => refetch()} />
-      )}
-    </div>
-  );
-}
-
 // ─── Setores / Filas ──────────────────────────────────────────────────────────
 function QueueModal({ queue, onClose, onSaved }: { queue?: any; onClose: () => void; onSaved: () => void }) {
   const createQueue = useCreateQueue();
@@ -922,7 +748,6 @@ export default function Configuracoes() {
         {section === "geral"      && <GeralSection />}
         {section === "expediente" && <ExpedienteSection />}
         {section === "ia"         && <IASection />}
-        {section === "usuarios"   && <UsuariosSection />}
         {section === "setores"    && <SetoresSection />}
         {section === "grupos"     && <GruposSection />}
       </div>
