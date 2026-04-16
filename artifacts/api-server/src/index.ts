@@ -21,18 +21,22 @@ if (Number.isNaN(port) || port <= 0) {
 
 async function ensureAdminUser() {
   try {
-    const [existing] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.email, "admin@visaocrm.com.br"));
+    const adminHash = hashPassword("admin123");
+    const [existing] = await db.select({ id: usersTable.id, passwordHash: usersTable.passwordHash }).from(usersTable).where(eq(usersTable.email, "admin@visaocrm.com.br"));
     if (!existing) {
       await db.insert(usersTable).values({
         name: "Administrador",
         email: "admin@visaocrm.com.br",
-        passwordHash: hashPassword("admin123"),
+        passwordHash: adminHash,
         profile: "admin",
         status: "online",
       });
       logger.info("Admin user created automatically");
+    } else if (existing.passwordHash !== adminHash) {
+      await db.update(usersTable).set({ passwordHash: adminHash }).where(eq(usersTable.email, "admin@visaocrm.com.br"));
+      logger.info({ userId: existing.id }, "Admin user password hash synced");
     } else {
-      logger.info({ userId: existing.id }, "Admin user already exists");
+      logger.info({ userId: existing.id }, "Admin user OK");
     }
   } catch (err: any) {
     logger.error({ err: err?.message }, "Failed to ensure admin user - DB may not be ready");
