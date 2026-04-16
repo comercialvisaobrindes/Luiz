@@ -27,14 +27,6 @@ PORT = "22444"
 BASE_PATH = "/"
 NODE_ENV = "production"
 
-[services.production.run]
-args = ["pnpm", "--filter", "@workspace/crm", "run", "serve"]
-
-[services.production.run.env]
-PORT = "22444"
-BASE_PATH = "/"
-NODE_ENV = "production"
-
 [services.env]
 PORT = "22444"
 BASE_PATH = "/"
