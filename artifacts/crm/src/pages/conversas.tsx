@@ -535,26 +535,38 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
   const [form, setForm] = useState({ columnId: "", value: "" });
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState("");
   const [, navigate] = useLocation();
   const selectedColumn = columns.find((c: any) => String(c.id) === form.columnId);
 
   const handleSave = async () => {
     if (!form.columnId) return;
+    setError("");
     setSaving(true);
-    await authFetch("/crm/deals", {
-      method: "POST",
-      body: JSON.stringify({
-        contactName: ticket.contact?.name || "",
-        phone: ticket.contact?.number || "",
-        email: ticket.contact?.email || "",
-        value: form.value ? parseFloat(form.value) : 0,
-        origin: ticket.channel || "whatsapp",
-        columnId: parseInt(form.columnId, 10),
-        contactId: ticket.contact?.id || null,
-      }),
-    });
-    setSaving(false);
-    setDone(true);
+    try {
+      const res = await authFetch("/crm/deals", {
+        method: "POST",
+        body: JSON.stringify({
+          contactName: ticket.contact?.name || ticket.contact?.number || "Sem nome",
+          phone: ticket.contact?.number || "",
+          email: ticket.contact?.email || "",
+          value: form.value ? parseFloat(form.value) : 0,
+          origin: ticket.channel || "whatsapp",
+          columnId: parseInt(form.columnId, 10),
+          contactId: ticket.contact?.id || null,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError((data as any)?.error || `Erro ao criar card (${res.status})`);
+        return;
+      }
+      setDone(true);
+    } catch {
+      setError("Erro de conexão. Tente novamente.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -598,6 +610,7 @@ function CreateDealModal({ ticket, onClose }: { ticket: any; onClose: () => void
                 <label className="text-xs text-zinc-400 font-medium block mb-1.5">Valor da negociação (R$)</label>
                 <input type="number" className="w-full bg-[#111214] border border-white/8 rounded-xl px-4 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/40 transition-colors" placeholder="0,00" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
               </div>
+              {error && <div className="px-3 py-2 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400">{error}</div>}
               <div className="flex gap-3">
                 <button onClick={onClose} className="flex-1 py-2.5 bg-zinc-800 text-zinc-300 text-sm rounded-xl hover:bg-zinc-700">Cancelar</button>
                 <button onClick={handleSave} disabled={saving || !form.columnId} className="flex-1 py-2.5 bg-[#22c55e] text-black text-sm font-semibold rounded-xl hover:bg-[#16a34a] disabled:opacity-40 transition-colors">

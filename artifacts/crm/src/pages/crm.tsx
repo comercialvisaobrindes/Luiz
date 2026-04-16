@@ -227,28 +227,26 @@ function ActivitiesTab({ deal }: { deal: Deal }) {
               onChange={e => setSubject(e.target.value)}
             />
           </div>
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <div className="text-[11px] text-zinc-400 mb-1">Agendar para</div>
-              <div className="relative">
-                <Calendar className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500 pointer-events-none" />
-                <input
-                  type="datetime-local"
-                  className="w-full bg-transparent border border-white/10 rounded-lg pl-7 pr-2 py-2 text-xs text-zinc-200 outline-none focus:border-[#22c55e]/50 [color-scheme:dark]"
-                  value={scheduledAt}
-                  onChange={e => setScheduledAt(e.target.value)}
-                />
-              </div>
-            </div>
-            <div className="w-20">
-              <div className="text-[11px] text-zinc-400 mb-1">Duração</div>
+          <div>
+            <div className="text-[11px] text-zinc-400 mb-1">Agendar para</div>
+            <div className="relative">
+              <Calendar className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-zinc-500 pointer-events-none" />
               <input
-                className="w-full bg-transparent border border-white/10 rounded-lg px-2 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/50 text-center"
-                placeholder="—"
-                value={duration}
-                onChange={e => setDuration(e.target.value)}
+                type="datetime-local"
+                className="w-full bg-transparent border border-white/10 rounded-lg pl-7 pr-2 py-2 text-xs text-zinc-200 outline-none focus:border-[#22c55e]/50 [color-scheme:dark]"
+                value={scheduledAt}
+                onChange={e => setScheduledAt(e.target.value)}
               />
             </div>
+          </div>
+          <div>
+            <div className="text-[11px] text-zinc-400 mb-1">Duração</div>
+            <input
+              className="w-full bg-transparent border border-white/10 rounded-lg px-2 py-2 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none focus:border-[#22c55e]/50"
+              placeholder="ex: 30min, 1h"
+              value={duration}
+              onChange={e => setDuration(e.target.value)}
+            />
           </div>
           <button
             onClick={handleCreate}
@@ -305,7 +303,7 @@ function DealModal({ deal, columns, onClose, onSaved, onDeleted, onNavigateToCon
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[700px] max-h-[90vh] overflow-auto shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#1a1c1e] rounded-2xl border border-white/10 w-[700px] max-h-[90vh] overflow-y-auto overflow-x-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between p-5 border-b border-white/5">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-full bg-[#22c55e]/20 flex items-center justify-center text-[#22c55e] font-bold text-lg">{deal.contactName.charAt(0).toUpperCase()}</div>
