@@ -89,6 +89,21 @@ router.patch("/users/me/status", authMiddleware, async (req, res): Promise<void>
   res.json(result);
 });
 
+router.patch("/users/me", authMiddleware, async (req, res): Promise<void> => {
+  const userId = (req as any).userId as number;
+  const { name, password } = req.body;
+  const updates: Record<string, unknown> = {};
+  if (name && typeof name === "string" && name.trim()) updates.name = name.trim();
+  if (password && typeof password === "string" && password.length >= 6) {
+    updates.passwordHash = hashPassword(password);
+  }
+  if (Object.keys(updates).length > 0) {
+    await db.update(usersTable).set(updates).where(eq(usersTable.id, userId));
+  }
+  const result = await getUserWithQueues(userId);
+  res.json(result);
+});
+
 router.get("/users/:id", authMiddleware, async (req, res): Promise<void> => {
   const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(raw, 10);

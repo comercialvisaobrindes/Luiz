@@ -21,6 +21,7 @@ import {
   Tag,
   Circle,
   ChevronDown,
+  UserCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, type PermissionKey } from "@/lib/permissions";
@@ -173,6 +174,17 @@ export function Sidebar() {
             </div>
           )}
         </div>
+
+        {/* Usuários / Meu Perfil — todos os usuários */}
+        <Link href="/usuarios">
+          <div className={cn(
+            "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-zinc-400 hover:bg-white/5 hover:text-white transition-colors cursor-pointer",
+            location === "/usuarios" && "bg-[#22c55e] text-black font-medium"
+          )}>
+            <UserCircle className="h-4 w-4 flex-shrink-0" />
+            {!collapsed && <span>{isAdmin ? "Usuários" : "Meu Perfil"}</span>}
+          </div>
+        </Link>
 
         {/* Configurações — somente admin */}
         {isAdmin && (

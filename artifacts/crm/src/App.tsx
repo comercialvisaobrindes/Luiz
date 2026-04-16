@@ -24,6 +24,7 @@ import Users from "@/pages/users";
 import Queues from "@/pages/queues";
 import TagsPage from "@/pages/tags";
 import Chatbots from "@/pages/chatbots";
+import PainelUsuarios from "@/pages/painel-usuarios";
 
 const queryClient = new QueryClient();
 
@@ -99,6 +100,9 @@ function Router() {
         </Route>
         <Route path="/configuracoes">
           <ProtectedRoute component={Configuracoes} permission="configuracoes" />
+        </Route>
+        <Route path="/usuarios">
+          <ProtectedRoute component={PainelUsuarios} />
         </Route>
         <Route path="/users">
           <ProtectedRoute component={Users} permission="usuarios" />

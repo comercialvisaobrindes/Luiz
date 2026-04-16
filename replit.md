@@ -35,7 +35,8 @@ Plataforma completa de CRM e atendimento baseada no Whaticket, com suporte a Wha
 - **Agenda** `/agenda` — Tabs Todos/Pendentes/Concluídos/Cancelados, lista de compromissos
 - **Canais** `/canais` — Canais WhatsApp com abas Configuração/Visão Geral/Filas
 - **Webhooks** `/webhooks` — Lista com Endpoints/Logs, copy/test/delete por item
-- **Configurações** `/configuracoes` — Geral, WhatsApp, Usuários (CRUD completo), Setores/Filas (CRUD completo)
+- **Usuários / Meu Perfil** `/usuarios` — Painel unificado com 3 abas: Meu Perfil (self-edit: nome, senha, setores, permissões), Usuários (CRUD + permissões por usuário), Perfis de Acesso (tabela comparativa de perfis Admin/Supervisor/Agente). Visível para todos; abas Usuários e Perfis apenas para admins.
+- **Configurações** `/configuracoes` — Geral, Expediente, IA, Usuários (CRUD inline), Setores/Filas (CRUD completo)
 
 ## Design System
 
