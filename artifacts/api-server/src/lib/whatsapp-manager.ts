@@ -744,6 +744,12 @@ class WhatsappManager extends EventEmitter {
             ? `*${senderName}:* ${body}`
             : body;
 
+          // Use the original WhatsApp message timestamp so the chat history shows
+          // the correct send time, not the time the server processed it.
+          const msgCreatedAt = msgTimestampSecs > 0
+            ? new Date(msgTimestampSecs * 1000)
+            : new Date();
+
           await db.insert(messagesTable).values({
             ticketId: ticket!.id,
             body: finalBody,
@@ -753,6 +759,7 @@ class WhatsappManager extends EventEmitter {
             waMessageId: waMessageId || null,
             read: isSentByMe, // messages sent by us are already read
             transcription: transcription || null,
+            createdAt: msgCreatedAt,
           });
 
           if (!isHistoricalMessage) {
