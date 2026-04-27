@@ -1,20 +1,23 @@
 import { Router, IRouter } from "express";
-import { eq, sql, count } from "drizzle-orm";
+import { eq, sql, count, and } from "drizzle-orm";
 import { db, ticketsTable, contactsTable, usersTable, messagesTable, queuesTable, activityTable } from "@workspace/db";
 import { authMiddleware } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
 router.get("/dashboard/stats", authMiddleware, async (_req, res): Promise<void> => {
-  const [totalTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable);
-  const [openTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(eq(ticketsTable.status, "open"));
-  const [pendingTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(eq(ticketsTable.status, "pending"));
-  const [closedTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(eq(ticketsTable.status, "closed"));
-  const [totalContacts] = await db.select({ count: sql<number>`count(*)::int` }).from(contactsTable);
+  const notGroupTicket = eq(ticketsTable.isGroup, false);
+  const notGroupContact = eq(contactsTable.isGroup, false);
+
+  const [totalTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(notGroupTicket);
+  const [openTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(and(notGroupTicket, eq(ticketsTable.status, "open")));
+  const [pendingTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(and(notGroupTicket, eq(ticketsTable.status, "pending")));
+  const [closedTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable).where(and(notGroupTicket, eq(ticketsTable.status, "closed")));
+  const [totalContacts] = await db.select({ count: sql<number>`count(*)::int` }).from(contactsTable).where(notGroupContact);
   const [totalUsers] = await db.select({ count: sql<number>`count(*)::int` }).from(usersTable);
   const [totalMessages] = await db.select({ count: sql<number>`count(*)::int` }).from(messagesTable);
-  const [todayTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable)
-    .where(sql`date(created_at) = current_date`);
+  const [closedTodayTickets] = await db.select({ count: sql<number>`count(*)::int` }).from(ticketsTable)
+    .where(and(notGroupTicket, eq(ticketsTable.status, "closed"), sql`date(updated_at) = current_date`));
 
   res.json({
     totalTickets: totalTickets.count,
@@ -24,7 +27,7 @@ router.get("/dashboard/stats", authMiddleware, async (_req, res): Promise<void> 
     totalContacts: totalContacts.count,
     totalUsers: totalUsers.count,
     avgResponseTime: 4.5,
-    ticketsToday: todayTickets.count,
+    ticketsToday: closedTodayTickets.count,
     messagesTotal: totalMessages.count,
   });
 });
@@ -73,8 +76,8 @@ router.get("/dashboard/agents-performance", authMiddleware, async (_req, res): P
       userName: user.name,
       openTickets: open.count,
       closedTickets: closed.count,
-      avgResponseTime: Math.random() * 10 + 1,
-      rating: Math.random() * 2 + 3,
+      avgResponseTime: 0,
+      rating: 0,
     };
   }));
 
