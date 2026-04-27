@@ -1,7 +1,7 @@
 import { Router, IRouter } from "express";
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { db, ticketsTable, ticketTagsTable, contactsTable, usersTable, queuesTable, activityTable, messagesTable } from "@workspace/db";
-import { authMiddleware } from "../middlewares/auth";
+import { authMiddleware, adminMiddleware } from "../middlewares/auth";
 import { waManager } from "../lib/whatsapp-manager";
 import { broadcast } from "../lib/sse";
 
@@ -139,6 +139,36 @@ router.patch("/tickets/:id", authMiddleware, async (req, res): Promise<void> => 
   }
   broadcast("ticket_updated", { ticketId: id });
   res.json(result);
+});
+
+router.delete("/tickets/groups/all", authMiddleware, adminMiddleware, async (_req, res): Promise<void> => {
+  const groupTickets = await db.select({ id: ticketsTable.id, contactId: ticketsTable.contactId })
+    .from(ticketsTable)
+    .where(eq(ticketsTable.isGroup, true));
+
+  if (groupTickets.length === 0) {
+    res.json({ deleted: 0, contactsDeleted: 0 });
+    return;
+  }
+
+  const ticketIds = groupTickets.map((t) => t.id);
+  const contactIds = Array.from(new Set(groupTickets.map((t) => t.contactId).filter((id): id is number => id != null)));
+
+  await db.delete(messagesTable).where(inArray(messagesTable.ticketId, ticketIds));
+  await db.delete(ticketTagsTable).where(inArray(ticketTagsTable.ticketId, ticketIds));
+  await db.delete(activityTable).where(inArray(activityTable.ticketId, ticketIds));
+  await db.delete(ticketsTable).where(inArray(ticketsTable.id, ticketIds));
+
+  let contactsDeleted = 0;
+  if (contactIds.length > 0) {
+    const deletedContacts = await db.delete(contactsTable)
+      .where(and(inArray(contactsTable.id, contactIds), eq(contactsTable.isGroup, true)))
+      .returning({ id: contactsTable.id });
+    contactsDeleted = deletedContacts.length;
+  }
+
+  broadcast("tickets_bulk_deleted", { ticketIds, scope: "groups" });
+  res.json({ deleted: ticketIds.length, contactsDeleted });
 });
 
 router.delete("/tickets/:id", authMiddleware, async (req, res): Promise<void> => {

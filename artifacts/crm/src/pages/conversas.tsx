@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
 import EmojiPicker from "emoji-picker-react";
+import { useAuth } from "@/hooks/use-auth";
 
 type MainTab = "abertas" | "encerradas" | "grupos";
 
@@ -1195,6 +1196,10 @@ export default function Conversas() {
   const [globalLoading, setGlobalLoading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [showDeleteGroupsConfirm, setShowDeleteGroupsConfirm] = useState(false);
+  const [deletingGroups, setDeletingGroups] = useState(false);
+  const { user: authUser } = useAuth();
+  const isAdmin = authUser?.profile === "admin";
   const queryClient = useQueryClient();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<number | null>(null);
@@ -1359,6 +1364,25 @@ export default function Conversas() {
     setSelectedId(null);
     setShowInfo(false);
     setShowCloseReason(false);
+  };
+
+  const handleDeleteAllGroups = async () => {
+    setDeletingGroups(true);
+    try {
+      const res = await authFetch(`/tickets/groups/all`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Erro ao excluir grupos");
+        return;
+      }
+      const data = await res.json();
+      queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() });
+      setShowDeleteGroupsConfirm(false);
+      setSelectedId(null);
+      alert(`${data.deleted} conversa(s) de grupo excluída(s) e ${data.contactsDeleted} grupo(s) removido(s) dos contatos.`);
+    } finally {
+      setDeletingGroups(false);
+    }
   };
 
   const handleReopen = async () => {
@@ -1590,6 +1614,40 @@ export default function Conversas() {
       )}
       {showCreateDeal && selectedTicket && <CreateDealModal ticket={selectedTicket} onClose={() => setShowCreateDeal(false)} />}
       {showFileLibrary && <FileLibraryModal onSelect={handleLibraryFile} onClose={() => setShowFileLibrary(false)} />}
+      {showDeleteGroupsConfirm && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4" onClick={() => !deletingGroups && setShowDeleteGroupsConfirm(false)}>
+          <div className="bg-[#1a1c1e] border border-white/10 rounded-2xl p-6 w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="h-10 w-10 rounded-full bg-red-500/10 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="h-5 w-5 text-red-400" />
+              </div>
+              <h3 className="text-base font-semibold text-white">Excluir conversas de grupos</h3>
+            </div>
+            <p className="text-sm text-zinc-400 mb-1">
+              Tem certeza que deseja excluir <span className="font-semibold text-white">todas</span> as conversas de grupos do WhatsApp?
+            </p>
+            <p className="text-xs text-zinc-500 mb-5">
+              Esta ação removerá os tickets, mensagens e os contatos de grupo. Não pode ser desfeita.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowDeleteGroupsConfirm(false)}
+                disabled={deletingGroups}
+                className="flex-1 py-2 rounded-lg text-sm font-medium text-zinc-300 bg-white/5 hover:bg-white/10 transition-colors disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleDeleteAllGroups}
+                disabled={deletingGroups}
+                className="flex-1 py-2 rounded-lg text-sm font-semibold text-white bg-red-500 hover:bg-red-600 transition-colors disabled:opacity-50"
+              >
+                {deletingGroups ? "Excluindo..." : "Excluir tudo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {showTransfer && selectedId && (
         <TransferModal ticketId={selectedId} onClose={() => setShowTransfer(false)} onTransferred={() => queryClient.invalidateQueries({ queryKey: getListTicketsQueryKey() })} />
       )}
@@ -1630,6 +1688,18 @@ export default function Conversas() {
             </button>
           ))}
         </div>
+
+        {mainTab === "grupos" && isAdmin && groupCount > 0 && (
+          <div className="px-3 py-2 border-b border-white/5 bg-[#111214]">
+            <button
+              onClick={() => setShowDeleteGroupsConfirm(true)}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-semibold text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 transition-colors"
+            >
+              <Trash2 className="h-3 w-3" />
+              Excluir todas as conversas de grupos
+            </button>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto">
           {ticketsLoading ? (
